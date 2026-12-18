@@ -6,9 +6,16 @@ struct ContentView: View {
     @State private var store: ExpenseStore?
     @State private var loadErrorText: String?
     @State private var saveErrorText: String?
+    @State private var diagnosticEntries: [DiagnosticEntry] = []
+    @State private var diagnosticLoadFailed = false
+    @State private var isDiagnosticLogPresented = false
     private let persisting: any AppStatePersisting = FileAppStateStore(
         directoryURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
     )
+    private let diagnosticPersisting: any DiagnosticLogPersisting = FileDiagnosticLogStore(
+        directoryURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    )
+    private let launchSource: DiagnosticLaunchSource = DiagnosticLaunchSourceDetector.detect()
 
     private static let rubleFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
@@ -29,20 +36,71 @@ struct ContentView: View {
         amountText(fromMinor: minor)
     }
 
+    private func loadDiagnosticEntries() {
+        switch diagnosticPersisting.loadEntries() {
+        case .empty:
+            diagnosticEntries = []
+        case .entries(let entries):
+            diagnosticEntries = entries
+        case .failedRead:
+            diagnosticLoadFailed = true
+            diagnosticEntries = []
+        }
+    }
+
+    private func appendDiagnostic(
+        event: String,
+        experimentId: String? = nil,
+        availability: String? = nil,
+        resultText: String? = nil
+    ) {
+        let entry = DiagnosticEntry(
+            experimentId: experimentId,
+            source: launchSource,
+            event: event,
+            availability: availability,
+            resultText: resultText
+        )
+        let updated = Array((diagnosticEntries + [entry]).suffix(FileDiagnosticLogStore.retentionLimit))
+        diagnosticEntries = updated
+        try? diagnosticPersisting.saveEntries(updated)
+    }
+
     private func loadState() {
+        loadDiagnosticEntries()
         switch persisting.loadSnapshot() {
         case .empty:
             let fresh = ExpenseStore()
             do {
                 try persisting.saveSnapshot(fresh.appStateSnapshot())
                 store = fresh
+                appendDiagnostic(
+                    event: DiagnosticEvent.appLaunch,
+                    availability: "первый запуск",
+                    resultText: "метка \(fresh.controlLabel), расходов: \(fresh.expenses.count)"
+                )
             } catch {
                 loadErrorText = "Не удалось сохранить данные"
+                appendDiagnostic(
+                    event: DiagnosticEvent.saveFailed,
+                    availability: "начальное состояние не записано",
+                    resultText: "не удалось сохранить начальное состояние"
+                )
             }
         case .snapshot(let snapshot):
             store = ExpenseStore(snapshot: snapshot)
-        case .failedRead:
+            appendDiagnostic(
+                event: DiagnosticEvent.appLaunch,
+                availability: "состояние загружено",
+                resultText: "метка \(snapshot.controlLabel), расходов: \(snapshot.expenses.count)"
+            )
+        case .failedRead(let error):
             loadErrorText = "Не удалось прочитать сохранённые данные"
+            appendDiagnostic(
+                event: DiagnosticEvent.loadFailed,
+                availability: "состояние недоступно",
+                resultText: String(describing: error)
+            )
         }
     }
 
@@ -77,9 +135,22 @@ struct ContentView: View {
                     AddExpenseSheetView(
                         store: Binding(get: { store }, set: { self.store = $0 }),
                         persisting: persisting,
-                        onSaveError: { saveErrorText = $0 }
+                        onSaveError: { saveErrorText = $0 },
+                        logDiagnostic: { event, availability, resultText in
+                            appendDiagnostic(
+                                event: event,
+                                availability: availability,
+                                resultText: resultText
+                            )
+                        }
                     )
                 }
+            }
+            .sheet(isPresented: $isDiagnosticLogPresented) {
+                DiagnosticLogView(
+                    entries: diagnosticEntries,
+                    loadFailed: diagnosticLoadFailed
+                )
             }
             .alert(
                 "Не удалось сохранить данные",
@@ -125,6 +196,22 @@ struct ContentView: View {
                     .textSelection(.enabled)
             }
 
+            VStack(spacing: 4) {
+                Text("Журнал испытаний")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if diagnosticLoadFailed {
+                    Text("Журнал повреждён, показаны новые записи")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                Button("Открыть журнал (\(diagnosticEntries.count))") {
+                    isDiagnosticLogPresented = true
+                }
+                .font(.footnote)
+            }
+            .padding(.horizontal)
+
             if store.expenses.isEmpty {
                 ContentUnavailableView("Расходов пока нет", systemImage: "list.bullet")
 
@@ -156,6 +243,7 @@ struct AddExpenseSheetView: View {
     @Binding var store: ExpenseStore
     let persisting: any AppStatePersisting
     var onSaveError: ((String) -> Void)?
+    var logDiagnostic: ((String, String?, String?) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var formModel = ExpenseFormModel()
 
@@ -177,12 +265,22 @@ struct AddExpenseSheetView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Сохранить") {
                         var updatedStore = store
-                        guard formModel.save(into: &updatedStore) != nil else { return }
+                        guard let expense = formModel.save(into: &updatedStore) else { return }
                         store = updatedStore
                         do {
                             try persisting.saveSnapshot(updatedStore.appStateSnapshot())
+                            logDiagnostic?(
+                                DiagnosticEvent.expenseSaved,
+                                "сохранено на диск",
+                                "id \(expense.id.uuidString), сумма \(expense.amountMinor) коп."
+                            )
                             dismiss()
                         } catch {
+                            logDiagnostic?(
+                                DiagnosticEvent.saveFailed,
+                                "в памяти, не сохранено",
+                                "не удалось записать состояние на диск"
+                            )
                             onSaveError?("Не удалось сохранить данные на диск")
                         }
                     }
