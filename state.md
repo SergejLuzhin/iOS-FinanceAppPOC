@@ -1,39 +1,39 @@
 # FinancePOC — checkpoint
 
-## Текущий этап: 04 — Быстрый расход в памяти · `completed` (2026-12-18). Следующий: 05 — Локальное сохранение (pending)
+## Текущий этап: 05 — Локальное сохранение · `completed` (2026-12-18). Следующий: 06 — Журнал испытаний (pending)
 
-Дата: 2026-12-18. Ветка `develop`, HEAD `d6afe53` (коммитов агент не делал; коммит выполняет пользователь).
+Дата: 2026-12-18. Ветка `develop` (коммитов агент не делал; коммит этапа 05 выполняет пользователь).
 
-### Результат этапа 04 · `completed`
-- Логика: `FinancePOC/Expense.swift` (`Expense`: UUID-id, сумма в целых копейках `Int`, `createdAt` с инъекцией), `FinancePOC/AmountParsing.swift` (чистая функция `parseMinor`: «850»→85000, «12,50»/«12.50»→1250; пусто/ноль/отрицательное/мусор/>2 знаков/переполнение → nil), `FinancePOC/ExpenseStore.swift` (`ExpenseStore`: баланс от 1 000 000 копеек; `ExpenseFormModel` с `didSave`-гардом — защита от двойного нажатия).
-- UI в `ContentView.swift`: баланс из `@State` store через `NumberFormatter` ru_RU с 2 знаками («10 000,00 ₽»), список записей (сумма + время) с пустым состоянием `ContentUnavailableView` только при пустом списке, форма: `TextField` + `.keyboardType(.decimalPad)`, «Сохранить» `disabled(!canSave)` + гард в модели, «Отмена» без изменений store. `#Playground`/`import Playgrounds` не тронуты.
-- Тестовый target `FinancePOCTests` создан через `xcrun xcodeproj target add` (unit-test-bundle, host `FinancePOC`, `TEST_HOST`/`BUNDLE_LOADER`/dependency/`SWIFT_DEFAULT_ACTOR_ISOLATION=MainActor`/`SWIFT_VERSION=5.0`); создана shared-схема `xcshareddata/xcschemes/FinancePOC.xcscheme` с Test-действием (автогенерируемая схема его не содержала). 20 юнит-тестов (Swift Testing) в `FinancePOCTests/`.
-- Детальный план: `stages/stage-04.md` (stage-planner, STATUS: READY).
+### Результат этапа 05 · `completed`
+- Хранилище: `FinancePOC/AppStateStore.swift` — `AppStateSnapshot` (JSON, `version: 1`, `controlLabel`, `initialBalanceMinor`, `expenses`; ISO8601-даты), `AppStateLoadResult` (`.empty` / `.snapshot` / `.failedRead`), протокол `AppStatePersisting`, `FileAppStateStore` (`app-state.json` в Documents, атомарная запись через tmp-файл + `replaceItemAt`/`moveItem`, `loadSnapshot` ничего не пишет; отсутствующий каталог → `.failedRead`; неизвестная версия → `.failedRead`, не seeding).
+- Модель (аддитивно): `Expense` + `Codable`; `ExpenseStore` + `controlLabel` (UUID по умолчанию), `init(snapshot:)`, `appStateSnapshot()` — контракты этапа 04 сохранены значениями по умолчанию.
+- UI `ContentView`: загрузка в `.task`; `.empty` → seeding + сохранение; `.failedRead` → экран «Ошибка загрузки» без создания store и без перезаписи файла; секция «Контрольная метка» (полный UUID); в строках расходов полный `expense.id.uuidString`; после «Сохранить» — персистентность, при ошибке записи алерт (расход остаётся в памяти — принятое ограничение PoC).
+- Тесты: 15 новых (11 `AppStateStoreTests` + 4 в `ExpenseStoreTests`), изоляция — свежий временный каталог на тест. Всего 35 тестов Swift Testing.
+- Детальный план: `stages/stage-05.md` (stage-planner, STATUS: READY).
 
 ### Затронутые файлы
-- Новые: `FinancePOC/Expense.swift`, `FinancePOC/AmountParsing.swift`, `FinancePOC/ExpenseStore.swift`, `FinancePOCTests/` (3 файла), `FinancePOC.xcodeproj/xcshareddata/xcschemes/FinancePOC.xcscheme`, `stages/stage-04.md`.
-- Изменены: `FinancePOC/ContentView.swift`, `FinancePOC.xcodeproj/project.xcproj` (аддитивно: test target + группа `FinancePOCTests`; пользовательская запись `state.md` сохранена), `plan.md` (статус 04 → `completed`), `state.md`.
-- Артефакты, не тронуты: `.DS_Store`, `UserInterfaceState.xcuserstate`; `xcschememanagement.plist` модифицирован автоматически при прогоне xcodebuild (не откатывался).
+- Новые: `FinancePOC/AppStateStore.swift`, `FinancePOCTests/AppStateStoreTests.swift`, `stages/stage-05.md`.
+- Изменены: `FinancePOC/Expense.swift`, `FinancePOC/ExpenseStore.swift`, `FinancePOC/ContentView.swift`, `FinancePOCTests/ExpenseStoreTests.swift`, `plan.md` (статус 05 → `completed`), `state.md`.
+- Не менялись: `project.xcproj` (папки — каталоговые ссылки), `MyApp.swift`, `AmountParsing.swift`. Артефакты `.DS_Store`/`xcuserstate` не тронуты.
 
 ### Проверки
-- Сборка приложения `xcodebuild build -destination 'generic/platform=iOS' -allowProvisioningUpdates`: **PASS** (BUILD SUCCEEDED; тестировщиком повторена в чистом DerivedData — 0 warnings/0 errors компилятора Swift).
-- Прогон тестов `xcodebuild test -destination 'platform=iOS Simulator,name=iPhone 18 Pro'`: **PASS** — 20/20 тестов в 3 сьютах (финальный прогон после исправлений, подтверждён тестировщиком).
-- `git diff --check`: **PASS** (чисто, подтверждено дважды).
-- Независимая проверка stage-tester: цикл 1 **FAIL** (2 minor: крах парсера на переполнении Int при вставке 17–19 цифр — исправлен через `multipliedReportingOverflow`/`addingReportingOverflow` + регрессионный тест `rejectsOverflowingValues`; checkpoint не обновлён на старте — исправлено) → цикл 2 **PASS** — дефектов нет, все критерии приёмки подтверждены, визуальная проверка главного экрана в симуляторе PASS.
-- Ручная проверка на физическом iPhone (кейсы 3–6 `stages/stage-04.md`, шаг 6): **PASS** — подтверждения пользователя 2026-12-18 (интерактивно, 5/5 кейсов: запуск ⌘R, 850→9 150,00 ₽, «12,50»→9 137,50 ₽, негативные кейсы, двойной тап→одна запись). Критерии приёмки подтверждены.
-- Интерактивная проверка формы в симуляторе: **NOT_RUN** (simctl не отправляет тапы; заменена ручной проверкой на iPhone — PASS).
+- Сборка `xcodebuild build -destination 'generic/platform=iOS' -allowProvisioningUpdates`: **PASS** (BUILD SUCCEEDED, 0 warnings компилятора Swift).
+- Тесты `xcodebuild test -destination 'platform=iOS Simulator,name=iPhone 18 Pro'`: **PASS** — 35/35 (20 прежних без правок + 15 новых), подтверждено исполнителем и тестировщиком.
+- `git diff --check`: **PASS**.
+- Независимая проверка stage-tester: цикл 1 **FAIL** (1 minor: не обновлён `state.md` на старте этапа — исправлено) → цикл 2 **PASS** — дефектов нет, критерии подтверждены, визуальная проверка в симуляторе PASS (метка стабильна после перезапуска; негатив: битый файл → экран ошибки, байты не изменены).
+- Ручная проверка на физическом iPhone (кейсы 2–6 `stages/stage-05.md`, шаг 6): **PASS** — подтверждения пользователя 2026-12-18 (интерактивно: первый запуск с меткой; 850 → 9 150,00 ₽; 12,50 → 9 137,50 ₽, две записи; после полного закрытия и перезапуска с иконки — те же два ID, та же метка, баланс 9 137,50 ₽). Критерий приёмки выполнен.
+- Интерактивный сценарий ошибки записи (алерт) на устройстве: **NOT_RUN** (не блокирует: покрыт кодом, полноценная обработка — этапы 08/23).
 
 ### Ключевые решения
-- Деньги — целые копейки `Int` (план 4.1); деление на 100 только в формате.
-- Парсер принимает запятую и точку как разделитель; разделители разрядов («1 000») не поддерживаются (ограничение PoC, риск 7.6).
-- Защита от двойного нажатия двухуровневая: `disabled(!canSave)` в UI + `didSave`-гард в `ExpenseFormModel` (покрыт тестом).
-- Формат баланса «10 000,00 ₽» (2 знака, план 4.7); вид без копеек — правка одной настройки по желанию пользователя.
-- Тесты — Swift Testing; тестовый target через CLI `xcrun xcodeproj` (вариант A плана 4.6); Test-действие добавлено shared-схемой (риск 7.4 реализован).
-- Симулятор iPhone 17 Pro не подходит (iOS 26.0 < deployment target 27.0); для тестов использовать iPhone 18 Pro (iOS 27.3).
+- Хранилище — JSON-файл в Documents (не UserDefaults): переживает обновление сборки (подготовка POC-02), содержимое сверяемо, совместимо с этапами 07–09.
+- Формат снимка версионируемый (`version: 1`); неизвестная версия — ошибка чтения без перезаписи (обработка версий — этап 08).
+- ISO8601 уссекает субсекунды `createdAt` (принято планом 4.2; на критерии ID/метка/баланс не влияет; при желании — смена на `deferredToDate` одной строкой).
+- Метка создаётся один раз при первом запуске и показывается целиком; ID записей — полные UUID для сверки POC-02.
+- Деньги по-прежнему целые копейки `Int`; деление на 100 только в форматировании.
 
 ### Открытые вопросы
-- Отслеживаемый `xcuserstate` и `xcschememanagement.plist` модифицированы — решение о восстановлении/оставлении за пользователем.
-- Перед коммитом этапа 04 пользователь делает коммит (агент коммиты не выполняет).
+- Перед коммитом этапа 05 пользователь делает коммит (агент коммиты не выполняет). Артефакты `.DS_Store`/`xcuserstate` — на решение пользователя.
+- Ограничение PoC: при ошибке записи на диск расход остаётся только в памяти (персистентный retry — этапы 08/23).
 
 ### Следующий шаг
-Этап 05 «Локальное сохранение» (`pending`, подготовка POC-02): сохранять начальный баланс, записи с ID и временем, контрольную метку; читать состояние при запуске; отличать первый запуск от ошибки чтения; автотесты записи/чтения в изолированном хранилище. Перед реализацией — `stages/stage-05.md` через stage-planner. Пользователь сначала делает коммит этапа 04.
+Этап 06 «Журнал испытаний» (`pending`): диагностическая секция (время, ID опыта, источник запуска, событие, результат/ошибка) отдельно от расходов, сохранение журнала между запусками, копирование строк для протокола. Перед реализацией — `stages/stage-06.md` через stage-planner. Пользователь сначала коммитит этап 05.

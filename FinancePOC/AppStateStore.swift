@@ -1,0 +1,114 @@
+import Foundation
+
+struct AppStateSnapshot: Codable, Equatable, Sendable {
+    static let currentVersion = 1
+
+    var version: Int
+    var controlLabel: String
+    var initialBalanceMinor: Int
+    var expenses: [Expense]
+
+    init(
+        version: Int = currentVersion,
+        controlLabel: String,
+        initialBalanceMinor: Int,
+        expenses: [Expense] = []
+    ) {
+        self.version = version
+        self.controlLabel = controlLabel
+        self.initialBalanceMinor = initialBalanceMinor
+        self.expenses = expenses
+    }
+}
+
+enum AppStateLoadResult {
+    case empty
+    case snapshot(AppStateSnapshot)
+    case failedRead(any Error)
+}
+
+enum AppStateStoreError: Error {
+    case missingDirectory
+    case invalidData
+    case unknownVersion(Int)
+}
+
+protocol AppStatePersisting {
+    func loadSnapshot() -> AppStateLoadResult
+    func saveSnapshot(_ snapshot: AppStateSnapshot) throws
+}
+
+final class FileAppStateStore: AppStatePersisting {
+    private let directoryURL: URL?
+    private let fileName: String
+
+    init(directoryURL: URL?, fileName: String = "app-state.json") {
+        self.directoryURL = directoryURL
+        self.fileName = fileName
+    }
+
+    func loadSnapshot() -> AppStateLoadResult {
+        guard let directoryURL else {
+            return .failedRead(AppStateStoreError.missingDirectory)
+        }
+        guard FileManager.default.fileExists(atPath: directoryURL.path) else {
+            return .failedRead(AppStateStoreError.missingDirectory)
+        }
+        let fileURL = directoryURL.appendingPathComponent(fileName)
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            return .empty
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch {
+            return .failedRead(error)
+        }
+        guard !data.isEmpty else {
+            return .failedRead(AppStateStoreError.invalidData)
+        }
+        do {
+            let snapshot = try Self.decoder.decode(AppStateSnapshot.self, from: data)
+            guard snapshot.version == AppStateSnapshot.currentVersion else {
+                return .failedRead(AppStateStoreError.unknownVersion(snapshot.version))
+            }
+            return .snapshot(snapshot)
+        } catch {
+            return .failedRead(error)
+        }
+    }
+
+    func saveSnapshot(_ snapshot: AppStateSnapshot) throws {
+        guard let directoryURL else {
+            throw AppStateStoreError.missingDirectory
+        }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let data = try Self.encoder.encode(snapshot)
+        let fileURL = directoryURL.appendingPathComponent(fileName)
+        let temporaryURL = directoryURL.appendingPathComponent("\(fileName).tmp-\(UUID().uuidString)")
+        try data.write(to: temporaryURL, options: .atomic)
+        do {
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: temporaryURL)
+            } else {
+                try FileManager.default.moveItem(at: temporaryURL, to: fileURL)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: temporaryURL)
+            throw error
+        }
+    }
+
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }()
+
+    private static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }()
+}

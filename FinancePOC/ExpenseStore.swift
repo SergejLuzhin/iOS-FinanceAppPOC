@@ -1,11 +1,30 @@
 import Foundation
 
 struct ExpenseStore {
+    let controlLabel: String
     let initialBalanceMinor: Int
     private(set) var expenses: [Expense] = []
 
-    init(initialBalanceMinor: Int = 1_000_000) {
+    init(
+        controlLabel: String = UUID().uuidString,
+        initialBalanceMinor: Int = 1_000_000
+    ) {
+        self.controlLabel = controlLabel
         self.initialBalanceMinor = initialBalanceMinor
+    }
+
+    init(snapshot: AppStateSnapshot) {
+        controlLabel = snapshot.controlLabel
+        initialBalanceMinor = snapshot.initialBalanceMinor
+        expenses = snapshot.expenses
+    }
+
+    func appStateSnapshot() -> AppStateSnapshot {
+        AppStateSnapshot(
+            controlLabel: controlLabel,
+            initialBalanceMinor: initialBalanceMinor,
+            expenses: expenses
+        )
     }
 
     var balanceMinor: Int {
