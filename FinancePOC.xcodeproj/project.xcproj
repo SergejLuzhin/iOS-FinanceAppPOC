@@ -11,6 +11,8 @@
     ],
   },
   "files": [
+    { "path": "plan.md" },
+    { "kind": "folder", "path": "docs", "target-membership": [ "FinancePOC" ] },
     { "kind": "folder", "path": "FinancePOC", "target-membership": [ "FinancePOC" ] },
     {
       "kind": "group",
@@ -21,6 +23,7 @@
     },
     { "kind": "folder", "path": ".opencode", "target-membership": [ "FinancePOC" ] },
     { "path": "AGENTS.md", "target-membership": [ "FinancePOC/resources" ] },
+    { "kind": "folder", "path": "stages", "target-membership": [ "FinancePOC" ] },
   ],
   "targets": [
     {
