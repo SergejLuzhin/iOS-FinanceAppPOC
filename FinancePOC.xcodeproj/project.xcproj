@@ -12,6 +12,7 @@
   },
   "files": [
     { "path": "plan.md" },
+    { "path": "state.md" },
     { "kind": "folder", "path": "docs", "target-membership": [ "FinancePOC" ] },
     { "kind": "folder", "path": "FinancePOC", "target-membership": [ "FinancePOC" ] },
     {
@@ -19,11 +20,13 @@
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/FinancePOC.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/FinancePOCTests.xctest", "id": "98A8758930D567C1006ECDA6", "type": "wrapper.cfbundle", "index": false },
       ],
     },
     { "kind": "folder", "path": ".opencode", "target-membership": [ "FinancePOC" ] },
     { "path": "AGENTS.md", "target-membership": [ "FinancePOC/resources" ] },
     { "kind": "folder", "path": "stages", "target-membership": [ "FinancePOC" ] },
+    { "kind": "folder", "path": "FinancePOCTests", "target-membership": [ "FinancePOCTests" ] },
   ],
   "targets": [
     {
@@ -73,6 +76,28 @@
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
         "TARGETED_DEVICE_FAMILY": "1,2",
+      },
+    }, {
+      "name": "FinancePOCTests",
+      "id": "98A8758830D567C1006ECDA6",
+      "product": "Products/FinancePOCTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "FinancePOC",
+      ],
+      "build-phases": [
+        "compile-sources",
+      ],
+      "build-settings": {
+        "BUNDLE_LOADER": "$(TEST_HOST)",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.sergeyluzhinpersonalteam.FinancePOCTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SDKROOT": "auto",
+        "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
+        "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+        "SWIFT_VERSION": "5.0",
+        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/FinancePOC.app/FinancePOC",
       },
     },
   ],

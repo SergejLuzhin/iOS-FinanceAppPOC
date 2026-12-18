@@ -3,19 +3,25 @@ import Playgrounds
 
 struct ContentView: View {
     @State private var isExpenseFormPresented = false
-
-    private let initialBalance = 10_000
+    @State private var store = ExpenseStore()
 
     private static let rubleFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "ru_RU")
         formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
         return formatter
     }()
 
-    private var balanceText: String {
-        let amount = Self.rubleFormatter.string(from: NSNumber(value: initialBalance)) ?? "\(initialBalance)"
+    private func amountText(fromMinor minor: Int) -> String {
+        let rubles = Decimal(minor) / 100
+        let amount = Self.rubleFormatter.string(from: NSDecimalNumber(decimal: rubles)) ?? "\(minor)"
         return "\(amount) ₽"
+    }
+
+    private var balanceText: String {
+        amountText(fromMinor: store.balanceMinor)
     }
 
     var body: some View {
@@ -35,9 +41,21 @@ struct ContentView: View {
                         .font(.largeTitle.bold())
                 }
 
-                ContentUnavailableView("Расходов пока нет", systemImage: "list.bullet")
+                if store.expenses.isEmpty {
+                    ContentUnavailableView("Расходов пока нет", systemImage: "list.bullet")
 
-                Spacer()
+                    Spacer()
+                } else {
+                    List(store.expenses) { expense in
+                        HStack {
+                            Text(amountText(fromMinor: expense.amountMinor))
+                            Spacer()
+                            Text(expense.createdAt, style: .time)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                }
             }
             .padding()
             .navigationTitle("Расходы")
@@ -51,21 +69,23 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $isExpenseFormPresented) {
-                AddExpenseSheetView()
+                AddExpenseSheetView(store: $store)
             }
         }
     }
 }
 
 struct AddExpenseSheetView: View {
+    @Binding var store: ExpenseStore
     @Environment(\.dismiss) private var dismiss
+    @State private var formModel = ExpenseFormModel()
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Text("Форма в разработке")
-                        .foregroundStyle(.secondary)
+                    TextField("Сумма", text: $formModel.amountText)
+                        .keyboardType(.decimalPad)
                 }
             }
             .navigationTitle("Новый расход")
@@ -76,8 +96,13 @@ struct AddExpenseSheetView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить") {}
-                        .disabled(true)
+                    Button("Сохранить") {
+                        var updatedStore = store
+                        guard formModel.save(into: &updatedStore) != nil else { return }
+                        store = updatedStore
+                        dismiss()
+                    }
+                    .disabled(!formModel.canSave)
                 }
             }
         }
