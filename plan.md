@@ -20,7 +20,7 @@
 
 **Основание:** пользователь настроил Xcode, добавил Apple Account, установил и запустил Hello World на своём iPhone. В проекте уже есть `FinancePOC/MyApp.swift` и `FinancePOC/ContentView.swift`. Повторять настройку с нуля не требуется.
 
-### Этап 02 — Подтверждение среды и установки · `pending` · POC-01
+### Этап 02 — Подтверждение среды и установки · `completed` · POC-01
 
 1. Записать модель iPhone, версию и сборку iOS, Mac, macOS, Xcode, SDK и фактическую минимальную версию iOS для приложения.
 2. Сверить Personal Team, Bundle ID, автоматическую подпись, Developer Mode и запуск установленного FinancePOC с иконки без отладчика.
