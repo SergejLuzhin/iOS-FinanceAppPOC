@@ -211,7 +211,7 @@ struct ContentView: View {
                     .disabled(store == nil)
                 }
             }
-            .sheet(isPresented: $quickExpenseRouter.isFormPresented) {
+            .sheet(isPresented: quickExpenseRouter.isFormPresentedBinding()) {
                 if let store {
                     AddExpenseSheetView(
                         store: Binding(get: { store }, set: { self.store = $0 }),
@@ -223,7 +223,8 @@ struct ContentView: View {
                                 availability: availability,
                                 resultText: resultText
                             )
-                        }
+                        },
+                        prefill: quickExpenseRouter.prefill
                     )
                 }
             }
@@ -447,11 +448,32 @@ struct AddExpenseSheetView: View {
     var onSaveError: ((String) -> Void)?
     var logDiagnostic: ((String, String?, String?) -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @State private var formModel = ExpenseFormModel()
+    @State private var formModel: ExpenseFormModel
+    @State private var titleText: String
+
+    init(
+        store: Binding<ExpenseStore>,
+        persisting: any AppStatePersisting,
+        onSaveError: ((String) -> Void)? = nil,
+        logDiagnostic: ((String, String?, String?) -> Void)? = nil,
+        prefill: QuickExpensePrefill? = nil
+    ) {
+        _store = store
+        self.persisting = persisting
+        self.onSaveError = onSaveError
+        self.logDiagnostic = logDiagnostic
+        _titleText = State(initialValue: prefill?.title ?? "")
+        let amountText = prefill.flatMap { AmountParsing.amountText(fromMinor: $0.amountMinor) } ?? ""
+        _formModel = State(initialValue: ExpenseFormModel(amountText: amountText))
+    }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    TextField("Название", text: $titleText)
+                }
+
                 Section {
                     TextField("Сумма", text: $formModel.amountText)
                         .keyboardType(.decimalPad)
@@ -474,7 +496,10 @@ struct AddExpenseSheetView: View {
                             logDiagnostic?(
                                 DiagnosticEvent.expenseSaved,
                                 "сохранено на диск",
-                                "id \(expense.id.uuidString), сумма \(expense.amountMinor) коп."
+                                Self.diagnosticResultText(
+                                    expense: expense,
+                                    titleText: titleText
+                                )
                             )
                             dismiss()
                         } catch {
@@ -490,6 +515,13 @@ struct AddExpenseSheetView: View {
                 }
             }
         }
+    }
+
+    static func diagnosticResultText(expense: Expense, titleText: String) -> String {
+        let base = "id \(expense.id.uuidString), сумма \(expense.amountMinor) коп."
+        let trimmedTitle = titleText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else { return base }
+        return base + ", название \(trimmedTitle)"
     }
 }
 

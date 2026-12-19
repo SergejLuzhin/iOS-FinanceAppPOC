@@ -40,6 +40,10 @@ struct ExpenseFormModel {
     var amountText = ""
     private var didSave = false
 
+    init(amountText: String = "") {
+        self.amountText = amountText
+    }
+
     var parsedAmountMinor: Int? {
         AmountParsing.parseMinor(from: amountText)
     }

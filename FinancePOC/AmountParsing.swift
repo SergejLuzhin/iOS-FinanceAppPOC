@@ -26,6 +26,15 @@ enum AmountParsing {
         return total
     }
 
+    static func amountText(fromMinor minor: Int) -> String? {
+        guard minor > 0 else { return nil }
+        let rubles = minor / 100
+        let fraction = minor % 100
+        guard fraction > 0 else { return "\(rubles)" }
+        let fractionText = fraction < 10 ? "0\(fraction)" : "\(fraction)"
+        return "\(rubles),\(fractionText)"
+    }
+
     private static func isDigits(_ substring: Substring) -> Bool {
         !substring.isEmpty && substring.allSatisfy { $0 >= "0" && $0 <= "9" }
     }
