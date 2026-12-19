@@ -24,6 +24,7 @@ struct ContentView: View {
         directoryURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
     )
     private let launchSource: DiagnosticLaunchSource = DiagnosticLaunchSourceDetector.detect()
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let rubleFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
@@ -171,6 +172,17 @@ struct ContentView: View {
             )
         }
         quickExpenseRouter.setUIReady(store != nil)
+    }
+
+    private func refreshState() {
+        guard store != nil else { return }
+        loadDiagnosticEntries()
+        switch persisting.loadSnapshot() {
+        case .snapshot(let snapshot):
+            store = ExpenseStore(snapshot: snapshot)
+        case .empty, .failedRead:
+            break
+        }
     }
 
     var body: some View {
@@ -337,6 +349,10 @@ struct ContentView: View {
         }
         .task {
             loadState()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            refreshState()
         }
     }
 
