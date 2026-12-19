@@ -349,7 +349,7 @@ xcodebuild test -project FinancePOC.xcodeproj -scheme FinancePOC -destination 'p
 - Показывать ли статус разрешения при появлении view (до первого нажатия) — рекомендуется да (уже в §3.5); фактическая доступность `authorizationStatus()` на устройстве — ручной проверкой.
 ## 13. Отметка о выполнении агентской части (2026-12-19)
 
-Статус этапа: `in_progress` — агентская часть готова и проверена; ручная фаза §§6.1–6.5 выполнена пользователем 2026-12-19, §7 заполнен по её отчёту; ожидается отдельная сессия заполнения протокола POC-10 (`docs/POC.md`) и согласование результата с пользователем, после чего этап → `completed`.
+Статус этапа: `completed` — агентская часть готова и проверена; ручная фаза §§6.1–6.5 выполнена пользователем 2026-12-19, §7 заполнен по её отчёту; протокол POC-10 внесён в `docs/POC.md` 2026-12-20 (решение пользователя о статусе: «PASS + «Ограничения» (рекомендуется)»); отметка о завершении — §14.
 
 ### Изменённые файлы (агентская часть)
 - Новые: `FinancePOC/LocalNotificationCoordinator.swift` (протокол `TestNotificationScheduling`, `TestNotificationAuthorization`, `TestNotificationTemplate` — identifier `poc10-test`, eventId `POC-10`, интервал 60 с, тело без суммы; `LocalNotificationCoordinator` — внедрение scheduling+diagnostics, без `AppStatePersisting`; `UNUserNotificationCenterAdapter`), `FinancePOC/NotificationEventRouter.swift` (`@Observable`, отложенный запрос, монотонный счётчик `diagnosticsRequestID`), `FinancePOC/AppDelegate.swift` (`UNUserNotificationCenterDelegate`, чистая функция `eventId(from:)`), `FinancePOCTests/LocalNotificationCoordinatorTests.swift` (12 тестов), `FinancePOCTests/NotificationEventRouterTests.swift` (8 тестов).
@@ -366,3 +366,15 @@ xcodebuild test -project FinancePOC.xcodeproj -scheme FinancePOC -destination 'p
 1. `willPresent` возвращает `[.banner, .list, .sound]` вместо плановых `[.banner, .alert, .sound]` — в SDK опции `.alert` у `UNNotificationPresentationOptions` нет.
 2. Извлечение eventId из `launchOptions` в `didFinishLaunchingWithOptions` не реализовано: у `UIApplication.LaunchOptionsKey` нет ключа `notificationResponse` (первая сборка упала с ошибкой); холодный запуск покрыт `didReceive` — подтвердить сценарием 6.3.
 3. Расхождение входного состояния (§2): фактически HEAD `d5fa979` (12Г закоммичен пользователем), не `30e8e85`.
+
+## 14. Отметка о завершении этапа (2026-12-20)
+
+Статус этапа: `completed` (plan.md).
+
+- Ручная фаза §§6.1–6.5 выполнена пользователем 2026-12-19; отчёты и копия журнала — §7.0 №2–№4; §§7.1–7.3 заполнены по отчёту.
+- Решение пользователя о статусе POC-10 (2026-12-20, дословно выбрана опция): «PASS + «Ограничения» (рекомендуется)» — прецедент POC-08.
+- Протокол POC-10 внесён в `docs/POC.md` 2026-12-20: шапка (версия 0.5, статус), матрица раздела 4 (строка POC-10 → PASS (2026-12-19)), запись «#### POC-10 — Локальные уведомления · PASS · 2026-12-19» в разделе 6. Чек-лист «Решение о переходе» не отмечен (этап 25).
+- Независимая проверка записи stage-tester: **PASS** (дефектов нет: времена, цитаты, идентификаторы, сборка, поля по правилам plan.md, ограничения, состав диффа).
+- После PASS stage-tester уточнены две даты для точности: версия документа 0.5 → дата 2026-12-20; поле «Дата» записи → «протокол заполнен 2026-12-20» (испытания и подтверждение — 2026-12-19).
+- Итоговые проверки этапа: сборка PASS (0 предупреждений); автотесты 156/156 PASS; stage-tester по коду — PASS (цикл 2); stage-tester по протоколу — PASS; git-коммиты не выполнялись агентом (HEAD 9f6f13a — коммит пользователя).
+- Следующий этап: 14 — Установка расширения WidgetKit (`pending`); начинать только по явной команде пользователя, с отдельным планированием через stage-planner.
