@@ -137,7 +137,11 @@ struct ContentView: View {
                 appendDiagnostic(
                     event: DiagnosticEvent.appLaunch,
                     availability: "первый запуск",
-                    resultText: "метка \(fresh.controlLabel), расходов: \(fresh.expenses.count)"
+                    resultText: BuildInfo.launchResultText(
+                        controlLabel: fresh.controlLabel,
+                        expenseCount: fresh.expenses.count,
+                        version: BuildInfo.versionText
+                    )
                 )
             } catch {
                 loadErrorText = "Не удалось сохранить данные"
@@ -152,7 +156,11 @@ struct ContentView: View {
             appendDiagnostic(
                 event: DiagnosticEvent.appLaunch,
                 availability: "состояние загружено",
-                resultText: "метка \(snapshot.controlLabel), расходов: \(snapshot.expenses.count)"
+                resultText: BuildInfo.launchResultText(
+                    controlLabel: snapshot.controlLabel,
+                    expenseCount: snapshot.expenses.count,
+                    version: BuildInfo.versionText
+                )
             )
         case .failedRead(let error):
             loadErrorText = "Не удалось прочитать сохранённые данные"
@@ -382,6 +390,10 @@ struct ContentView: View {
                     isBackupImportPickerPresented = true
                 }
                 .font(.footnote)
+                Text("Сборка: \(BuildInfo.versionText)")
+                    .font(.caption)
+                    .monospaced()
+                    .textSelection(.enabled)
             }
             .padding(.horizontal)
 

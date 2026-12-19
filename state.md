@@ -1,36 +1,34 @@
 # FinancePOC — checkpoint
 
-## Текущий этап: 08 — Безопасное восстановление · `completed` (2026-12-19). Следующий: 09 — Установка поверх действующей сборки (pending)
+## Текущий этап: 09 — Установка поверх действующей сборки · `completed` (2026-12-19). Следующий: 10 — Единый маршрут к форме (pending; не начинать без явной команды)
 
-Дата: 2026-12-19. Ветка `develop`. HEAD: `6d37782` (этап 07). Изменения этапа 08 НЕ закоммичены (коммит — работа пользователя).
+Дата: 2026-12-19. Ветка `develop`. HEAD: `4fe4b22` (этап 08). Изменения этапа 09 НЕ закоммичены (коммит — работа пользователя).
 
-### Результат этапа 08 · `completed`
-- **Механизм импорта:** пикер файлов `UIDocumentPickerViewController(forOpeningContentTypes: [UTType.json], asCopy: false)` → security-scoped чтение → валидация **до записи** (непустые данные → JSON/обязательные поля через Codable → `formatVersion == 1` → `snapshot.version == 1` → уникальность ID) → алерт подтверждения с датой экспорта (ru_RU, `dd.MM.yyyy HH:mm`) и числом записей → запись через `AppStatePersisting.saveSnapshot` (атомарный паттерн этапа 05) → **только после успеха** in-memory `store`. Порядок «сначала диск, потом память»: при сбое данные не меняются.
-- **Исходы:** успех → алерт + `restore_saved`; отмена пикера/подтверждения → молчаливое закрытие + `restore_cancelled`; ошибка → алерт + `restore_failed`. Журнал испытаний импортом не мутируется.
-- **Новые файлы:** `FinancePOC/BackupImport.swift` (`BackupImportError` — включая `.noFilePicked` по образцу этапа 07; `BackupImportSummary`; `BackupImportOutcome`; `BackupReading`/`BackupFileReader`; `BackupImportSummaryFormatter`; `BackupImportFlow` — держит валидированный `pendingFile`, `restoreConfirmed(persisting:)`, `confirmationCancelled()`), `FinancePOC/BackupImportView.swift` (`BackupFilePickerView`), `FinancePOCTests/BackupImportTests.swift` (17 тестов), `stages/stage-08.md`.
-- **Изменено аддитивно:** `FinancePOC/Backup.swift` (+3 константы `BackupDiagnosticEvent`), `FinancePOC/ContentView.swift` (+103 строки: кнопка «Восстановить из копии…», fullScreenCover с пикером, алерты подтверждения/успеха/ошибки, события журнала), `docs/POC.md` (строка POC-13 → PASS, раздел результатов, шапка). Не менялись: контракт `BackupFile`, `project.xcproj`, `AppStateStore`, `ExpenseStore`, `Expense`, `DiagnosticLog`, существующие тесты.
+### Результат этапа 09 · `completed` (POC-02 часть 1 — PASS на физическом iPhone)
+- **Отображение сборки:** новый `FinancePOC/BuildInfo.swift` — чтение `CFBundleShortVersionString`/`CFBundleVersion` из `Bundle.main` + чистые форматтеры `versionText(marketing:build:)`, `launchResultText(controlLabel:expenseCount:version:)`. Интеграция аддитивная в `ContentView.swift`: строка «Сборка: 1.0 (2)» (monospaced, выбираемая) в блоке «Журнал испытаний» + «сборка …» в `resultText` обеих ветвей `app_launch`.
+- **Bump:** `project.xcproj` — ровно одна строка, `CURRENT_PROJECT_VERSION` 1 → 2 (итог 1.0 (2)); Team/Bundle ID/`MARKETING_VERSION` не тронуты. Допущение о `CFBundleVersion` при `GENERATE_INFOPLIST_FILE` подтверждено фактом (тест + PlistBuddy: CFBundleVersion = 2 в собранном Info.plist); fallback `INFOPLIST_KEY_*` не потребовался.
+- **Форматы не затронуты:** `formatVersion`/`snapshot.version` == 1; контракты `AppStateSnapshot`/`BackupFile`/`DiagnosticEntry` без изменений; регрессия 84 теста зелёная.
+- **Инструкция:** `docs/SAFE_UPDATE.md` (новый) — чек-лист обновления + способ определения срока профиля через `embedded.mobileprovision` на Mac (в настройках iOS дата автоматического профиля не показывается — наблюдение этапа 09).
+- **Протокол:** `docs/POC.md` — подраздел «POC-02 часть 1 · PASS · 2026-12-19», строка матрицы POC-02 → «Частично: часть 1 PASS, часть 2 — этап 23», шапка v0.3, дата профиля в «Исходных идентификаторах».
+- **Файлы:** новые — `FinancePOC/BuildInfo.swift`, `FinancePOCTests/BuildInfoTests.swift` (5 тестов), `docs/SAFE_UPDATE.md`, `stages/stage-09.md`; изменены — `FinancePOC/ContentView.swift`, `project.xcproj`, `docs/POC.md`, `plan.md`, `state.md`.
+
+### Ручная проверка пользователя (шаг 7 `stages/stage-09.md`) · PASS
+- Установка 1.0 (2) поверх 1.0 (1) через Xcode ⌘R, приложение не удаляли, ошибок подписи нет.
+- Метка `D9398DC7-B9D7-4200-A5CE-063D9E72ABF2` и 5 записей совпали до/после обновления по строкам журнала (запуски 1.0 (1) 07:44–07:45 UTC и 1.0 (2) 08:17:55 UTC «метка D9398DC7…, расходов: 5, сборка 1.0 (2)»); импорт из копии НЕ выполнялся; баланс 8 187,73 ₽ подтверждён.
+- Новый расход 100 ₽ (ID `6E0096C5-…-FDBF`, сокращённо) пережил полное закрытие и перезапуск с иконки.
+- Копия `financepoc-backup-20261219-111929.json` экспортирована как страховка.
+- Отклонение от плана зафиксировано в POC.md: фиксация значений и копия — после установки; состояние до обновления доказано журналом и копией периода этапа 08 (`financepoc-backup-20261219-101546.json`).
+- Срок профиля: создан 2026-12-18T10:38:29Z, истекает **2026-12-25T10:38:29Z** (по `embedded.mobileprovision` на Mac; на iOS дата не видна). Риск этапа 23: окно ~6 дней от 2026-12-19.
 
 ### Проверки
-- Сборка `xcodebuild build -destination 'generic/platform=iOS' -allowProvisioningUpdates`: **PASS** (0 предупреждений Swift, чистый DerivedData — подтверждено stage-tester).
-- Тесты iPhone 18 Pro: **PASS — 84/84** (67 существующих + 17 новых; регрессия без правок). История: 1-й прогон FAIL (optional-паттерн `?` + warning `.disabled` в `mainScreen`), 2-й FAIL (субсекундные `Date()` в тесте журнала — iso8601 теряет дробную часть; исправлено фиксированными датами), 3-й PASS; независимый прогон stage-tester: PASS.
+- `-showBuildSettings`: **PASS** (CURRENT_PROJECT_VERSION = 2, Team/Bundle ID прежние).
+- Сборка `generic/platform=iOS`: **PASS** (0 Swift-предупреждений).
+- Тесты iPhone 18 Pro: **PASS — 89/89** (84 существующих + 5 новых).
 - `git diff --check`: **PASS**.
-- stage-tester (независимая проверка): **PASS**, дефектов нет; код-ревью против `stages/stage-08.md` и критериев приёмки — PASS; визуальная проверка главного экрана в симуляторе — PASS.
-- Ручная проверка на физическом iPhone (шаг 7 `stages/stage-08.md`, подтверждена пользователем 2026-12-19 через интерактивный опрос в opencode): **PASS** —
-  - расход 850 ₽ добавлен после экспорта;
-  - отмена подтверждения: расход остался, метка/баланс не изменились, в подтверждении показаны дата и число записей, `restore_cancelled`;
-  - отмена пикера: молчаливое закрытие, `restore_cancelled`;
-  - повреждённый файл: пикер `[UTType.json]` не дал выбрать (наблюдение зафиксировано в POC-13; путь ошибки закрыт автотестами);
-  - успешное восстановление: расход 850 ₽ исчез, метка/баланс/ID совпали с копией, `restore_saved`;
-  - перезапуск с иконки: те же метка, ID, баланс;
-  - потеря данных отсутствует (стоп-правило не сработало).
-- Risk 2 плана (security-scoped чтение при `ENABLE_USER_SELECTED_FILES = readonly`): подтверждён вручную — работает без изменения конфигурации проекта.
-- Интерактивный UI-поток в симуляторе: NOT_RUN (тапы недоступны) — заменён ручной проверкой пользователя.
-
-### Ключевые решения
-- Основной путь импорта — выбор файла пикером; fallback «папка + маска `financepoc-backup-*.json`» НЕ реализован (не понадобился: пикер показывает файлы копии).
-- `restoreConfirmed(persisting:)` вместо эскизного `restoreConfirmed(file:persisting:)`: координатор держит валидированный файл — восстановление без чтения невозможено.
-- Кнопка «Восстановить из копии…» без `.disabled(store == nil)`: она внутри `mainScreen(store:)` с неопциональным параметром (Store гарантированно загружен).
+- stage-tester (независимая проверка агентской части): **PASS**, дефектов нет (подтвердил Info.plist, скриншот «Сборка: 1.0 (2)», журнал контейнера, неизменность форматов).
+- Ручная проверка на физическом iPhone: **PASS** (подтверждения пользователя 2026-12-19 через интерактивный опрос).
+- Повторная проверка stage-tester после финальных правок документов (`docs/POC.md`, `docs/SAFE_UPDATE.md`, статусы): NOT_RUN — правки аддитивные, выполнены после PASS-отчёта тестировщика.
 
 ### Следующий шаг
-1. Пользователь коммитит изменения этапа 08 (git add/commit — работа пользователя).
-2. Этап 09 «Установка поверх действующей сборки» (pending, POC-02 часть 1): внешняя копия данных до обновления, фиксация метки/ID/числа записей/баланса/номера сборки; изменение номера сборки; установка поверх с теми же Team и Bundle ID (приложение не удалять); сверка данных до импорта и новая запись после обновления; записать инструкцию обновления и срок действия профиля. Перед этапом — `stages/stage-09.md` через stage-planner.
+1. Пользователь коммитит изменения этапа 09 (git add/commit — работа пользователя).
+2. Этап 10 «Единый маршрут к форме» (pending, подготовка POC-07): перед началом — `stages/stage-10.md` через stage-planner. Напоминание: до 2026-12-25 истечение профиля — при задержке более ~5 дней учесть риск этапа 23 (правило plan.md этапа 09).
