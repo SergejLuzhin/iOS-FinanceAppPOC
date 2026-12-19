@@ -2,6 +2,8 @@ import Observation
 
 @Observable
 final class QuickExpenseRouter {
+    static let shared = QuickExpenseRouter()
+
     var isFormPresented = false
 
     private var isUIReady = false

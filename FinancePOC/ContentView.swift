@@ -2,7 +2,7 @@ import SwiftUI
 import Playgrounds
 
 struct ContentView: View {
-    @State private var quickExpenseRouter = QuickExpenseRouter()
+    @State private var quickExpenseRouter = QuickExpenseRouter.shared
     @State private var store: ExpenseStore?
     @State private var loadErrorText: String?
     @State private var saveErrorText: String?
