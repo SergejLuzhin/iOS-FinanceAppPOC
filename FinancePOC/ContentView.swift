@@ -2,7 +2,7 @@ import SwiftUI
 import Playgrounds
 
 struct ContentView: View {
-    @State private var isExpenseFormPresented = false
+    @State private var quickExpenseRouter = QuickExpenseRouter()
     @State private var store: ExpenseStore?
     @State private var loadErrorText: String?
     @State private var saveErrorText: String?
@@ -170,6 +170,7 @@ struct ContentView: View {
                 resultText: String(describing: error)
             )
         }
+        quickExpenseRouter.setUIReady(store != nil)
     }
 
     var body: some View {
@@ -191,14 +192,14 @@ struct ContentView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        isExpenseFormPresented = true
+                        quickExpenseRouter.openQuickExpense()
                     } label: {
                         Image(systemName: "plus")
                     }
                     .disabled(store == nil)
                 }
             }
-            .sheet(isPresented: $isExpenseFormPresented) {
+            .sheet(isPresented: $quickExpenseRouter.isFormPresented) {
                 if let store {
                     AddExpenseSheetView(
                         store: Binding(get: { store }, set: { self.store = $0 }),
