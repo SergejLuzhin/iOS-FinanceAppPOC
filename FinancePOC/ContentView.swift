@@ -9,6 +9,9 @@ struct ContentView: View {
     @State private var diagnosticEntries: [DiagnosticEntry] = []
     @State private var diagnosticLoadFailed = false
     @State private var isDiagnosticLogPresented = false
+    @State private var isBackupPickerPresented = false
+    @State private var backupSuccessText: String?
+    @State private var backupErrorText: String?
     private let persisting: any AppStatePersisting = FileAppStateStore(
         directoryURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
     )
@@ -64,6 +67,32 @@ struct ContentView: View {
         let updated = Array((diagnosticEntries + [entry]).suffix(FileDiagnosticLogStore.retentionLimit))
         diagnosticEntries = updated
         try? diagnosticPersisting.saveEntries(updated)
+    }
+
+    private func startBackupExport(folderURLs: [URL]) {
+        guard let store else { return }
+        let snapshot = store.appStateSnapshot()
+        let flow = BackupExportFlow(onFinish: { outcome in
+            switch outcome {
+            case .saved(let url):
+                appendDiagnostic(
+                    event: BackupDiagnosticEvent.saved,
+                    availability: "сохранено вне контейнера",
+                    resultText: url.lastPathComponent
+                )
+                backupSuccessText = "Копия сохранена: \(url.lastPathComponent)"
+            case .cancelled:
+                break
+            case .failed(let error):
+                appendDiagnostic(
+                    event: BackupDiagnosticEvent.failed,
+                    availability: "копия не сохранена",
+                    resultText: String(describing: error)
+                )
+                backupErrorText = "Не удалось сохранить копию: \(String(describing: error))"
+            }
+        })
+        flow.folderPicked(folderURLs, snapshot: snapshot)
     }
 
     private func loadState() {
@@ -163,6 +192,43 @@ struct ContentView: View {
             } message: {
                 Text("Расход добавлен в память, но не сохранён на диск. При перезапуске он будет потерян.")
             }
+            .fullScreenCover(isPresented: $isBackupPickerPresented) {
+                BackupFolderPickerView(
+                    onFolderPicked: { urls in
+                        isBackupPickerPresented = false
+                        startBackupExport(folderURLs: urls)
+                    },
+                    onCancel: {
+                        isBackupPickerPresented = false
+                        appendDiagnostic(
+                            event: BackupDiagnosticEvent.cancelled,
+                            availability: "выбор места отменён"
+                        )
+                    }
+                )
+            }
+            .alert(
+                "Копия сохранена",
+                isPresented: .init(
+                    get: { backupSuccessText != nil },
+                    set: { if !$0 { backupSuccessText = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(backupSuccessText ?? "")
+            }
+            .alert(
+                "Ошибка экспорта",
+                isPresented: .init(
+                    get: { backupErrorText != nil },
+                    set: { if !$0 { backupErrorText = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(backupErrorText ?? "")
+            }
         }
         .task {
             loadState()
@@ -207,6 +273,10 @@ struct ContentView: View {
                 }
                 Button("Открыть журнал (\(diagnosticEntries.count))") {
                     isDiagnosticLogPresented = true
+                }
+                .font(.footnote)
+                Button("Экспорт копии в «Файлы»") {
+                    isBackupPickerPresented = true
                 }
                 .font(.footnote)
             }
