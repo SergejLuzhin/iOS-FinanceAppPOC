@@ -12,6 +12,11 @@ struct ContentView: View {
     @State private var isBackupPickerPresented = false
     @State private var backupSuccessText: String?
     @State private var backupErrorText: String?
+    @State private var isBackupImportPickerPresented = false
+    @State private var backupImportFlow: BackupImportFlow?
+    @State private var importSummary: BackupImportSummary?
+    @State private var restoreSuccessText: String?
+    @State private var restoreErrorText: String?
     private let persisting: any AppStatePersisting = FileAppStateStore(
         directoryURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
     )
@@ -93,6 +98,32 @@ struct ContentView: View {
             }
         })
         flow.folderPicked(folderURLs, snapshot: snapshot)
+    }
+
+    private func handleBackupImportOutcome(_ outcome: BackupImportOutcome) {
+        switch outcome {
+        case .previewed(let summary):
+            importSummary = summary
+        case .cancelled:
+            importSummary = nil
+        case .restored(let snapshot):
+            importSummary = nil
+            store = ExpenseStore(snapshot: snapshot)
+            appendDiagnostic(
+                event: BackupDiagnosticEvent.restored,
+                availability: "восстановлено из копии",
+                resultText: "метка \(snapshot.controlLabel), расходов: \(snapshot.expenses.count)"
+            )
+            restoreSuccessText = "Данные восстановлены: расходов — \(snapshot.expenses.count)"
+        case .failed(let error):
+            importSummary = nil
+            appendDiagnostic(
+                event: BackupDiagnosticEvent.restoreFailed,
+                availability: "восстановление не выполнено",
+                resultText: String(describing: error)
+            )
+            restoreErrorText = "Не удалось восстановить данные: \(String(describing: error))"
+        }
     }
 
     private func loadState() {
@@ -229,6 +260,71 @@ struct ContentView: View {
             } message: {
                 Text(backupErrorText ?? "")
             }
+            .fullScreenCover(isPresented: $isBackupImportPickerPresented) {
+                BackupFilePickerView(
+                    onFilePicked: { urls in
+                        isBackupImportPickerPresented = false
+                        backupImportFlow?.filePicked(urls)
+                    },
+                    onCancel: {
+                        isBackupImportPickerPresented = false
+                        backupImportFlow = nil
+                        appendDiagnostic(
+                            event: BackupDiagnosticEvent.restoreCancelled,
+                            availability: "выбор файла отменён"
+                        )
+                    }
+                )
+            }
+            .alert(
+                "Заменить текущие данные?",
+                isPresented: .init(
+                    get: { importSummary != nil },
+                    set: { if !$0 { importSummary = nil } }
+                )
+            ) {
+                Button("Заменить", role: .destructive) {
+                    backupImportFlow?.restoreConfirmed(persisting: persisting)
+                    importSummary = nil
+                }
+                Button("Отмена", role: .cancel) {
+                    backupImportFlow?.confirmationCancelled()
+                    importSummary = nil
+                    appendDiagnostic(
+                        event: BackupDiagnosticEvent.restoreCancelled,
+                        availability: "подтверждение замены отменено"
+                    )
+                }
+            } message: {
+                if let importSummary {
+                    Text(BackupImportSummaryFormatter.detailsText(
+                        exportedAt: importSummary.exportedAt,
+                        expenseCount: importSummary.expenseCount
+                    ))
+                }
+            }
+            .alert(
+                "Данные восстановлены",
+                isPresented: .init(
+                    get: { restoreSuccessText != nil },
+                    set: { if !$0 { restoreSuccessText = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(restoreSuccessText ?? "")
+            }
+            .alert(
+                "Ошибка восстановления",
+                isPresented: .init(
+                    get: { restoreErrorText != nil },
+                    set: { if !$0 { restoreErrorText = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(restoreErrorText ?? "")
+            }
         }
         .task {
             loadState()
@@ -277,6 +373,13 @@ struct ContentView: View {
                 .font(.footnote)
                 Button("Экспорт копии в «Файлы»") {
                     isBackupPickerPresented = true
+                }
+                .font(.footnote)
+                Button("Восстановить из копии…") {
+                    backupImportFlow = BackupImportFlow(onFinish: { outcome in
+                        handleBackupImportOutcome(outcome)
+                    })
+                    isBackupImportPickerPresented = true
                 }
                 .font(.footnote)
             }

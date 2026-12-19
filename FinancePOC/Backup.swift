@@ -4,6 +4,9 @@ enum BackupDiagnosticEvent {
     static let saved = "backup_saved"
     static let cancelled = "backup_cancelled"
     static let failed = "backup_failed"
+    static let restored = "restore_saved"
+    static let restoreCancelled = "restore_cancelled"
+    static let restoreFailed = "restore_failed"
 }
 
 struct BackupFile: Codable, Equatable, Sendable {
