@@ -31,6 +31,14 @@ struct DiagnosticLogTests {
         directoryURL.appendingPathComponent("diagnostics-log.json")
     }
 
+    private func expectedTimestampText(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter.string(from: date)
+    }
+
     @Test func emptyDirectoryReportsFirstLaunch() throws {
         let directoryURL = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
@@ -196,7 +204,7 @@ struct DiagnosticLogTests {
             resultText: "ок"
         )
         let line = DiagnosticTextFormatter.entryLine(from: entry)
-        #expect(line == "2023-11-14 22:13:20 | xcode | app_launch | POC-02 | доступно | ок")
+        #expect(line == "\(expectedTimestampText(from: entry.timestamp)) | xcode | app_launch | POC-02 | доступно | ок")
     }
 
     @Test func entryLineWithNilFieldsKeepsSixSegments() throws {
@@ -224,7 +232,7 @@ struct DiagnosticLogTests {
     @Test func copiedTextContainsOnlyEntryFields() throws {
         let entry = makeEntry(experimentId: "POC-01", resultText: "id 123")
         let expected = [
-            "2023-11-14 22:13:20",
+            expectedTimestampText(from: entry.timestamp),
             "icon",
             "app_launch",
             "POC-01",

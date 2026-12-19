@@ -22,6 +22,10 @@ enum DiagnosticEvent {
     static let expenseSaved = "expense_saved"
     static let saveFailed = "save_failed"
     static let loadFailed = "load_failed"
+    static let notificationScheduled = "notification_scheduled"
+    static let notificationTapped = "notification_tapped"
+    static let notificationPermissionDenied = "notification_permission_denied"
+    static let notificationScheduleFailed = "notification_schedule_failed"
 }
 
 struct DiagnosticEntry: Identifiable, Equatable, Codable, Sendable {
@@ -165,7 +169,7 @@ enum DiagnosticTextFormatter {
     private static let timestampFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.timeZone = .current
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         return formatter
     }()

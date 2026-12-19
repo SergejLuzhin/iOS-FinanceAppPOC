@@ -17,6 +17,9 @@ struct ContentView: View {
     @State private var importSummary: BackupImportSummary?
     @State private var restoreSuccessText: String?
     @State private var restoreErrorText: String?
+    @State private var notificationRouter = NotificationEventRouter.shared
+    @State private var notificationCoordinator: LocalNotificationCoordinator?
+    @State private var isNotificationScheduling = false
     private let persisting: any AppStatePersisting = FileAppStateStore(
         directoryURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
     )
@@ -43,6 +46,17 @@ struct ContentView: View {
 
     private func balanceText(fromMinor minor: Int) -> String {
         amountText(fromMinor: minor)
+    }
+
+    private var notificationAuthorizationText: String {
+        switch notificationCoordinator?.authorization {
+        case .some(.authorized):
+            return "разрешено"
+        case .some(.denied):
+            return "запрещено"
+        case .some(.notDetermined), .none:
+            return "не запрошено"
+        }
     }
 
     private func loadDiagnosticEntries() {
@@ -172,6 +186,15 @@ struct ContentView: View {
             )
         }
         quickExpenseRouter.setUIReady(store != nil)
+        notificationRouter.setUIReady(store != nil)
+        if notificationCoordinator == nil {
+            let coordinator = LocalNotificationCoordinator(
+                scheduling: UNUserNotificationCenterAdapter(),
+                diagnostics: diagnosticPersisting
+            )
+            notificationCoordinator = coordinator
+            Task { await coordinator.refreshAuthorizationStatus() }
+        }
     }
 
     private func refreshState() {
@@ -355,6 +378,18 @@ struct ContentView: View {
             guard phase == .active else { return }
             refreshState()
         }
+        .onChange(of: notificationRouter.diagnosticsRequestID) { _, requestID in
+            guard requestID > 0 else { return }
+            isDiagnosticLogPresented = true
+            appendDiagnostic(
+                event: DiagnosticEvent.notificationTapped,
+                experimentId: notificationRouter.pendingEventId,
+                availability: "переход по нажатию уведомления",
+                resultText: notificationRouter.pendingEventId.map { "событие \($0)" }
+                    ?? "id события не извлечён"
+            )
+            notificationRouter.closeDiagnostics()
+        }
     }
 
     @ViewBuilder
@@ -408,6 +443,26 @@ struct ContentView: View {
                     isBackupImportPickerPresented = true
                 }
                 .font(.footnote)
+                Button("Запросить и запланировать уведомление") {
+                    guard let notificationCoordinator, !isNotificationScheduling else { return }
+                    isNotificationScheduling = true
+                    Task {
+                        _ = await notificationCoordinator.scheduleTestNotification()
+                        loadDiagnosticEntries()
+                        isNotificationScheduling = false
+                    }
+                }
+                .font(.footnote)
+                .disabled(isNotificationScheduling || notificationCoordinator == nil)
+                Text("Уведомления: \(notificationAuthorizationText)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let notificationResultText = notificationCoordinator?.resultText {
+                    Text(notificationResultText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
                 Text("Сборка: \(BuildInfo.versionText)")
                     .font(.caption)
                     .monospaced()
