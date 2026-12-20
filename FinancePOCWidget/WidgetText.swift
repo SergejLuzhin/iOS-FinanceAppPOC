@@ -11,17 +11,16 @@ enum WidgetText {
         switch snapshotState {
         case let .snapshot(snapshot):
             return [
-                "Виджет FinancePOC",
-                "Метка: \(snapshot.label)",
                 balanceText(fromMinor: snapshot.balanceMinor),
-                "Изм. №\(snapshot.changeNumber) · \(timestampText(from: snapshot.updatedAt))"
+                "Изм. №\(snapshot.changeNumber) · \(timestampText(from: snapshot.updatedAt))",
+                "Метка: \(snapshot.label)"
             ].joined(separator: "\n")
         case .containerUnavailable:
-            return "Виджет FinancePOC\nApp Group недоступен\nснимок не читается"
+            return "App Group недоступен\nснимок не читается"
         case .empty:
-            return "Виджет FinancePOC\nСнимок не записан\nзапишите снимок в приложении"
+            return "Снимок не записан\nзапишите снимок в приложении"
         case .failedRead:
-            return "Виджет FinancePOC\nОшибка чтения снимка"
+            return "Ошибка чтения снимка"
         }
     }
 

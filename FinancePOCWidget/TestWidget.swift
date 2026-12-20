@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 struct TestWidget: Widget {
-    let kind = "FinancePOCWidgetTest"
+    let kind = WidgetKind.test
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: TestWidgetProvider()) { entry in

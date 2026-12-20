@@ -30,6 +30,12 @@ struct ContentView: View {
     private let widgetSnapshotStore = WidgetSnapshotStore(
         containerURL: WidgetSharedStorage.containerURL()
     )
+    private let widgetSnapshotPublisher = WidgetSnapshotPublisher(
+        snapshotStore: WidgetSnapshotStore(
+            containerURL: WidgetSharedStorage.containerURL()
+        ),
+        timelineReloading: WidgetCenterTimelineReloader()
+    )
     private let launchSource: DiagnosticLaunchSource = DiagnosticLaunchSourceDetector.detect()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -133,6 +139,10 @@ struct ContentView: View {
                 availability: "восстановлено из копии",
                 resultText: "метка \(snapshot.controlLabel), расходов: \(snapshot.expenses.count)"
             )
+            publishWidgetSnapshot(
+                balanceMinor: ExpenseStore(snapshot: snapshot).balanceMinor,
+                sourceText: "восстановление копии"
+            )
             restoreSuccessText = "Данные восстановлены: расходов — \(snapshot.expenses.count)"
         case .failed(let error):
             importSummary = nil
@@ -212,23 +222,35 @@ struct ContentView: View {
         }
     }
 
+    private func publishWidgetSnapshot(balanceMinor: Int, sourceText: String) {
+        _ = try? widgetSnapshotPublisher.publish(
+            balanceMinor: balanceMinor,
+            sourceText: sourceText
+        ) { event, availability, resultText in
+            appendDiagnostic(
+                event: event,
+                availability: availability,
+                resultText: resultText
+            )
+        }
+    }
+
     private func saveWidgetSnapshot() {
         guard let store else { return }
         do {
-            let snapshot = try widgetSnapshotStore.writeCurrentState(balanceMinor: store.balanceMinor)
+            let snapshot = try widgetSnapshotPublisher.publish(
+                balanceMinor: store.balanceMinor,
+                sourceText: "триггер испытаний"
+            ) { event, availability, resultText in
+                appendDiagnostic(
+                    event: event,
+                    availability: availability,
+                    resultText: resultText
+                )
+            }
             widgetSnapshotResultText = "Снимок записан: \(snapshot.label)"
-            appendDiagnostic(
-                event: DiagnosticEvent.widgetSnapshotSaved,
-                availability: "снимок записан",
-                resultText: "метка \(snapshot.label), изменение \(snapshot.changeNumber)"
-            )
         } catch {
             widgetSnapshotResultText = "Не удалось записать снимок"
-            appendDiagnostic(
-                event: DiagnosticEvent.saveFailed,
-                availability: "снимок не записан",
-                resultText: String(describing: error)
-            )
         }
     }
 
@@ -307,6 +329,12 @@ struct ContentView: View {
                                 event: event,
                                 availability: availability,
                                 resultText: resultText
+                            )
+                        },
+                        onExpensePersisted: { balanceMinor in
+                            publishWidgetSnapshot(
+                                balanceMinor: balanceMinor,
+                                sourceText: "форма"
                             )
                         },
                         prefill: quickExpenseRouter.prefill
@@ -582,6 +610,7 @@ struct AddExpenseSheetView: View {
     let persisting: any AppStatePersisting
     var onSaveError: ((String) -> Void)?
     var logDiagnostic: ((String, String?, String?) -> Void)?
+    var onExpensePersisted: ((Int) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var formModel: ExpenseFormModel
     @State private var titleText: String
@@ -591,12 +620,14 @@ struct AddExpenseSheetView: View {
         persisting: any AppStatePersisting,
         onSaveError: ((String) -> Void)? = nil,
         logDiagnostic: ((String, String?, String?) -> Void)? = nil,
+        onExpensePersisted: ((Int) -> Void)? = nil,
         prefill: QuickExpensePrefill? = nil
     ) {
         _store = store
         self.persisting = persisting
         self.onSaveError = onSaveError
         self.logDiagnostic = logDiagnostic
+        self.onExpensePersisted = onExpensePersisted
         _titleText = State(initialValue: prefill?.title ?? "")
         let amountText = prefill.flatMap { AmountParsing.amountText(fromMinor: $0.amountMinor) } ?? ""
         _formModel = State(initialValue: ExpenseFormModel(amountText: amountText))
@@ -636,6 +667,7 @@ struct AddExpenseSheetView: View {
                                     titleText: titleText
                                 )
                             )
+                            onExpensePersisted?(updatedStore.balanceMinor)
                             dismiss()
                         } catch {
                             logDiagnostic?(

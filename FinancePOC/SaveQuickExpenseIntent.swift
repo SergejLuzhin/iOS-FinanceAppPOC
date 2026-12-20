@@ -45,13 +45,51 @@ struct SaveQuickExpenseIntent: AppIntent {
             )
             throw SaveQuickExpenseIntentError.invalidAmount(reason)
         }
+        let persisting = FileAppStateStore(directoryURL: documentDirectoryURL)
         _ = try Self.saveExpense(
             title: expenseTitle,
             amountMinor: amountMinor,
-            persisting: FileAppStateStore(directoryURL: documentDirectoryURL),
+            persisting: persisting,
             diagnostics: diagnostics
         )
+        Self.publishWidgetSnapshot(persisting: persisting, diagnostics: diagnostics)
         return .result()
+    }
+
+    static func publishWidgetSnapshot(
+        persisting: any AppStatePersisting,
+        diagnostics: any DiagnosticLogPersisting
+    ) {
+        guard case .snapshot(let snapshot) = persisting.loadSnapshot() else {
+            appendDiagnostic(
+                entry: DiagnosticEntry(
+                    source: .unknown,
+                    event: DiagnosticEvent.saveFailed,
+                    availability: "публикация снимка не выполнена",
+                    resultText: "состояние не перечитано после успешного сохранения"
+                ),
+                diagnostics: diagnostics
+            )
+            return
+        }
+        let publisher = WidgetSnapshotPublisher(
+            snapshotStore: WidgetSnapshotStore(containerURL: WidgetSharedStorage.containerURL()),
+            timelineReloading: WidgetCenterTimelineReloader()
+        )
+        _ = try? publisher.publish(
+            balanceMinor: ExpenseStore(snapshot: snapshot).balanceMinor,
+            sourceText: "фон (интент)"
+        ) { event, availability, resultText in
+            appendDiagnostic(
+                entry: DiagnosticEntry(
+                    source: .unknown,
+                    event: event,
+                    availability: availability,
+                    resultText: resultText
+                ),
+                diagnostics: diagnostics
+            )
+        }
     }
 
     static func minorUnits(from amount: IntentCurrencyAmount) -> Int? {

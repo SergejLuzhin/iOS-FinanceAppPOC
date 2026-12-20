@@ -29,6 +29,7 @@ enum DiagnosticEvent {
     static let widgetSnapshotSaved = "widget_snapshot_saved"
     static let widgetSnapshotCorrupted = "widget_snapshot_corrupted"
     static let widgetSnapshotDeleted = "widget_snapshot_deleted"
+    static let widgetTimelineReloadRequested = "widget_timeline_reload_requested"
 }
 
 struct DiagnosticEntry: Identifiable, Equatable, Codable, Sendable {

@@ -73,6 +73,39 @@ struct WidgetTextTests {
         #expect(!text.contains("RUB"))
     }
 
+    @Test func snapshotBodyTextFitsSmallWidgetLineBudget() {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let text = WidgetText.bodyText(snapshotState: .snapshot(
+            WidgetSnapshot(label: "A1B2C3D4", balanceMinor: 913_750, updatedAt: date, changeNumber: 2)
+        ))
+        #expect(text.components(separatedBy: "\n").count <= 3)
+    }
+
+    @Test func snapshotBodyTextPutsBalanceAndChangeInFirstLines() {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let text = WidgetText.bodyText(snapshotState: .snapshot(
+            WidgetSnapshot(label: "A1B2C3D4", balanceMinor: 913_750, updatedAt: date, changeNumber: 2)
+        ))
+        let lines = text.components(separatedBy: "\n")
+        #expect(lines.first?.contains("9137,50 ₽") == true)
+        #expect(lines.count > 1)
+        #expect(lines[1].contains("Изм. №2"))
+    }
+
+    @Test func fallbackStatesHaveCompactText() {
+        let texts = [
+            WidgetText.bodyText(snapshotState: .empty),
+            WidgetText.bodyText(snapshotState: .failedRead(WidgetSnapshotStoreError.invalidData)),
+            WidgetText.bodyText(snapshotState: .containerUnavailable),
+        ]
+        for text in texts {
+            #expect(text.components(separatedBy: "\n").count <= 2)
+            #expect(!text.contains("₽"))
+            #expect(!text.contains("руб"))
+            #expect(!text.contains("RUB"))
+        }
+    }
+
     private static func expectedTimeText(from date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_POSIX")
