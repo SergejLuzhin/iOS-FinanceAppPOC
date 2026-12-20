@@ -6,18 +6,17 @@ struct TestWidgetEntry: TimelineEntry {
     let body: String
 }
 
-struct TestWidgetProvider: TimelineProvider {
+struct TestWidgetProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> TestWidgetEntry {
         TestWidgetEntry(date: .now, body: WidgetText.bodyText(snapshotState: .empty))
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (TestWidgetEntry) -> Void) {
-        completion(makeEntry())
+    func snapshot(for configuration: TestWidgetConfigurationIntent, in context: Context) async -> TestWidgetEntry {
+        makeEntry()
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<TestWidgetEntry>) -> Void) {
-        let entry = makeEntry()
-        completion(Timeline(entries: [entry], policy: .never))
+    func timeline(for configuration: TestWidgetConfigurationIntent, in context: Context) async -> Timeline<TestWidgetEntry> {
+        Timeline(entries: [makeEntry()], policy: .never)
     }
 
     private func makeEntry() -> TestWidgetEntry {

@@ -5,7 +5,7 @@ struct TestWidget: Widget {
     let kind = WidgetKind.test
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: TestWidgetProvider()) { entry in
+        AppIntentConfiguration(kind: kind, intent: TestWidgetConfigurationIntent.self, provider: TestWidgetProvider()) { entry in
             TestWidgetView(entry: entry)
         }
         .configurationDisplayName("Тестовый виджет FinancePOC")

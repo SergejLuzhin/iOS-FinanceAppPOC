@@ -1,3 +1,4 @@
+import Foundation
 import UIKit
 import UserNotifications
 
@@ -8,6 +9,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        performActionFor shortcutItem: UIApplicationShortcutItem,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        Self.handleWidgetShortcut(shortcutItem)
+        completionHandler(true)
+    }
+
+    private static func handleWidgetShortcut(_ shortcutItem: UIApplicationShortcutItem) {
+        let documentDirectoryURL = FileManager.default.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        ).first
+        WidgetLaunchHandling.handleShortcutType(
+            shortcutItem.type,
+            diagnostics: FileDiagnosticLogStore(directoryURL: documentDirectoryURL)
+        )
     }
 
     func userNotificationCenter(
