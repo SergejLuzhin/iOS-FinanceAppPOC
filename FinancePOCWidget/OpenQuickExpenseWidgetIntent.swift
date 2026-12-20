@@ -6,6 +6,8 @@ struct OpenQuickExpenseWidgetIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        .result()
+        let markerStore = WidgetLaunchMarkerStore(containerURL: WidgetSharedStorage.containerURL())
+        try? markerStore.writeMarker()
+        return .result()
     }
 }

@@ -35,6 +35,30 @@ enum WidgetLaunchHandling {
         }
     }
 
+    static func consumeLaunchMarker(
+        diagnostics: any DiagnosticLogPersisting,
+        router: QuickExpenseRouter = .shared,
+        markerStore: WidgetLaunchMarkerStore = WidgetLaunchMarkerStore(
+            containerURL: WidgetSharedStorage.containerURL()
+        )
+    ) {
+        guard let writtenAt = markerStore.consumeMarker() else { return }
+        appendEntry(
+            event: DiagnosticEvent.widgetLaunchRequested,
+            availability: "виджет-кнопка (интент)",
+            resultText: "маркер запуска виджета \(Self.markerDateFormatter.string(from: writtenAt))",
+            diagnostics: diagnostics
+        )
+        router.openQuickExpense()
+    }
+
+    private static let markerDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter
+    }()
+
     private static func appendEntry(
         event: String,
         availability: String,

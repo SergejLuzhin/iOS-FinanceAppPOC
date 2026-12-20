@@ -12,3 +12,41 @@ enum WidgetLaunch {
         url.scheme == urlScheme && url.host == quickExpenseHost
     }
 }
+
+struct WidgetLaunchMarker: Codable, Equatable, Sendable {
+    var writtenAt: Date
+}
+
+enum WidgetLaunchMarkerError: Error {
+    case missingContainer
+}
+
+final class WidgetLaunchMarkerStore {
+    private let containerURL: URL?
+    private let fileName: String
+
+    init(containerURL: URL?, fileName: String = "widget-launch-marker.json") {
+        self.containerURL = containerURL
+        self.fileName = fileName
+    }
+
+    func writeMarker(writtenAt: Date = Date()) throws {
+        guard let containerURL else {
+            throw WidgetLaunchMarkerError.missingContainer
+        }
+        let data = try JSONEncoder().encode(WidgetLaunchMarker(writtenAt: writtenAt))
+        try FileManager.default.createDirectory(at: containerURL, withIntermediateDirectories: true)
+        try data.write(to: containerURL.appendingPathComponent(fileName), options: .atomic)
+    }
+
+    func consumeMarker() -> Date? {
+        guard let containerURL else { return nil }
+        let fileURL = containerURL.appendingPathComponent(fileName)
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+        guard let data = try? Data(contentsOf: fileURL),
+              let marker = try? JSONDecoder().decode(WidgetLaunchMarker.self, from: data)
+        else { return nil }
+        return marker.writtenAt
+    }
+}
