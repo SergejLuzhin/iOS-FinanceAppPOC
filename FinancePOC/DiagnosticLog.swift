@@ -26,6 +26,9 @@ enum DiagnosticEvent {
     static let notificationTapped = "notification_tapped"
     static let notificationPermissionDenied = "notification_permission_denied"
     static let notificationScheduleFailed = "notification_schedule_failed"
+    static let widgetSnapshotSaved = "widget_snapshot_saved"
+    static let widgetSnapshotCorrupted = "widget_snapshot_corrupted"
+    static let widgetSnapshotDeleted = "widget_snapshot_deleted"
 }
 
 struct DiagnosticEntry: Identifiable, Equatable, Codable, Sendable {

@@ -20,11 +20,15 @@ struct ContentView: View {
     @State private var notificationRouter = NotificationEventRouter.shared
     @State private var notificationCoordinator: LocalNotificationCoordinator?
     @State private var isNotificationScheduling = false
+    @State private var widgetSnapshotResultText: String?
     private let persisting: any AppStatePersisting = FileAppStateStore(
         directoryURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
     )
     private let diagnosticPersisting: any DiagnosticLogPersisting = FileDiagnosticLogStore(
         directoryURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    )
+    private let widgetSnapshotStore = WidgetSnapshotStore(
+        containerURL: WidgetSharedStorage.containerURL()
     )
     private let launchSource: DiagnosticLaunchSource = DiagnosticLaunchSourceDetector.detect()
     @Environment(\.scenePhase) private var scenePhase
@@ -205,6 +209,64 @@ struct ContentView: View {
             store = ExpenseStore(snapshot: snapshot)
         case .empty, .failedRead:
             break
+        }
+    }
+
+    private func saveWidgetSnapshot() {
+        guard let store else { return }
+        do {
+            let snapshot = try widgetSnapshotStore.writeCurrentState(balanceMinor: store.balanceMinor)
+            widgetSnapshotResultText = "Снимок записан: \(snapshot.label)"
+            appendDiagnostic(
+                event: DiagnosticEvent.widgetSnapshotSaved,
+                availability: "снимок записан",
+                resultText: "метка \(snapshot.label), изменение \(snapshot.changeNumber)"
+            )
+        } catch {
+            widgetSnapshotResultText = "Не удалось записать снимок"
+            appendDiagnostic(
+                event: DiagnosticEvent.saveFailed,
+                availability: "снимок не записан",
+                resultText: String(describing: error)
+            )
+        }
+    }
+
+    private func corruptWidgetSnapshot() {
+        do {
+            try widgetSnapshotStore.writeCorruptedSnapshot()
+            widgetSnapshotResultText = "Битый снимок записан"
+            appendDiagnostic(
+                event: DiagnosticEvent.widgetSnapshotCorrupted,
+                availability: "снимок повреждён",
+                resultText: "в файл снимка записаны некорректные байты"
+            )
+        } catch {
+            widgetSnapshotResultText = "Не удалось записать битый снимок"
+            appendDiagnostic(
+                event: DiagnosticEvent.saveFailed,
+                availability: "битый снимок не записан",
+                resultText: String(describing: error)
+            )
+        }
+    }
+
+    private func deleteWidgetSnapshot() {
+        do {
+            try widgetSnapshotStore.deleteSnapshot()
+            widgetSnapshotResultText = "Снимок удалён"
+            appendDiagnostic(
+                event: DiagnosticEvent.widgetSnapshotDeleted,
+                availability: "снимок удалён",
+                resultText: "файл снимка удалён"
+            )
+        } catch {
+            widgetSnapshotResultText = "Не удалось удалить снимок"
+            appendDiagnostic(
+                event: DiagnosticEvent.saveFailed,
+                availability: "снимок не удалён",
+                resultText: String(describing: error)
+            )
         }
     }
 
@@ -459,6 +521,24 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
                 if let notificationResultText = notificationCoordinator?.resultText {
                     Text(notificationResultText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                Button("Записать снимок для виджета") {
+                    saveWidgetSnapshot()
+                }
+                .font(.footnote)
+                Button("Записать битый снимок") {
+                    corruptWidgetSnapshot()
+                }
+                .font(.footnote)
+                Button("Удалить снимок") {
+                    deleteWidgetSnapshot()
+                }
+                .font(.footnote)
+                if let widgetSnapshotResultText {
+                    Text(widgetSnapshotResultText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

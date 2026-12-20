@@ -8,7 +8,7 @@ struct TestWidgetEntry: TimelineEntry {
 
 struct TestWidgetProvider: TimelineProvider {
     func placeholder(in context: Context) -> TestWidgetEntry {
-        makeEntry()
+        TestWidgetEntry(date: .now, body: WidgetText.bodyText(snapshotState: .empty))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TestWidgetEntry) -> Void) {
@@ -21,16 +21,10 @@ struct TestWidgetProvider: TimelineProvider {
     }
 
     private func makeEntry() -> TestWidgetEntry {
-        TestWidgetEntry(
+        let store = WidgetSnapshotStore(containerURL: WidgetSharedStorage.containerURL())
+        return TestWidgetEntry(
             date: .now,
-            body: WidgetText.bodyText(
-                marketing: bundleValue(forKey: "CFBundleShortVersionString"),
-                build: bundleValue(forKey: "CFBundleVersion")
-            )
+            body: WidgetText.bodyText(snapshotState: store.loadSnapshot())
         )
-    }
-
-    private func bundleValue(forKey key: String) -> String? {
-        Bundle.main.object(forInfoDictionaryKey: key) as? String
     }
 }

@@ -9,7 +9,7 @@ struct TestWidget: Widget {
             TestWidgetView(entry: entry)
         }
         .configurationDisplayName("Тестовый виджет FinancePOC")
-        .description("Этап 14 PoC: проверка расширения WidgetKit.")
+        .description("Этап 15 PoC: чтение снимка данных приложения.")
         .supportedFamilies([.systemSmall])
     }
 }
