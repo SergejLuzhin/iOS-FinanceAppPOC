@@ -11,6 +11,15 @@
                BuildableName="FinancePOC.app">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
+            <BuildableReference
+               BuildableIdentifier="primary"
+               BlueprintIdentifier="98F852C430D7C92F0090FC5B"
+               BlueprintName="FinancePOCWidget"
+               ReferencedContainer="container:FinancePOC.xcodeproj"
+               BuildableName="FinancePOCWidget.appex">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
