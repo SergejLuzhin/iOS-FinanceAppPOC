@@ -35,21 +35,45 @@ enum WidgetLaunchHandling {
         }
     }
 
-    static func consumeLaunchMarker(
+    static func handleButton(
         diagnostics: any DiagnosticLogPersisting,
-        router: QuickExpenseRouter = .shared,
-        markerStore: WidgetLaunchMarkerStore = WidgetLaunchMarkerStore(
-            containerURL: WidgetSharedStorage.containerURL()
-        )
+        router: QuickExpenseRouter,
+        resultText: String = "perform: app"
     ) {
-        guard let writtenAt = markerStore.consumeMarker() else { return }
         appendEntry(
             event: DiagnosticEvent.widgetLaunchRequested,
             availability: "виджет-кнопка (интент)",
-            resultText: "маркер запуска виджета \(Self.markerDateFormatter.string(from: writtenAt))",
+            resultText: resultText,
             diagnostics: diagnostics
         )
         router.openQuickExpense()
+    }
+
+    static func checkLaunchMarker(
+        diagnostics: any DiagnosticLogPersisting,
+        router: QuickExpenseRouter,
+        markerStore: WidgetLaunchMarkerStore,
+        now: () -> Date = { Date() },
+        wait: () async throws -> Void = { try await Task.sleep(for: .milliseconds(250)) }
+    ) async {
+        for attempt in 0...4 {
+            if attempt > 0 {
+                do {
+                    try await wait()
+                } catch {
+                    return
+                }
+            }
+            guard !Task.isCancelled else { return }
+            guard let writtenAt = markerStore.consumeMarker(),
+                  (0...10).contains(now().timeIntervalSince(writtenAt)) else { continue }
+            handleButton(
+                diagnostics: diagnostics,
+                router: router,
+                resultText: "маркер запуска виджета \(markerDateFormatter.string(from: writtenAt))"
+            )
+            return
+        }
     }
 
     private static let markerDateFormatter: DateFormatter = {

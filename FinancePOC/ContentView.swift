@@ -468,6 +468,19 @@ struct ContentView: View {
             guard phase == .active else { return }
             refreshState()
         }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await WidgetLaunchHandling.checkLaunchMarker(
+                diagnostics: diagnosticPersisting,
+                router: quickExpenseRouter,
+                markerStore: WidgetLaunchMarkerStore(containerURL: WidgetSharedStorage.containerURL())
+            )
+        }
+        .onChange(of: quickExpenseRouter.isFormPresented) { _, presented in
+            if presented {
+                loadDiagnosticEntries()
+            }
+        }
         .onChange(of: notificationRouter.diagnosticsRequestID) { _, requestID in
             guard requestID > 0 else { return }
             isDiagnosticLogPresented = true

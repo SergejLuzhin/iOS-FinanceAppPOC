@@ -20,20 +20,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         completionHandler(true)
     }
 
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        Self.consumeWidgetLaunchMarker()
-    }
-
-    private static func consumeWidgetLaunchMarker() {
-        let documentDirectoryURL = FileManager.default.urls(
-            for: .documentDirectory,
-            in: .userDomainMask
-        ).first
-        WidgetLaunchHandling.consumeLaunchMarker(
-            diagnostics: FileDiagnosticLogStore(directoryURL: documentDirectoryURL)
-        )
-    }
-
     private static func handleWidgetShortcut(_ shortcutItem: UIApplicationShortcutItem) {
         let documentDirectoryURL = FileManager.default.urls(
             for: .documentDirectory,

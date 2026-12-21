@@ -123,10 +123,26 @@ struct OpenQuickExpenseWidgetIntentContractTests {
         #expect(OpenQuickExpenseWidgetIntent.title == LocalizedStringResource("Быстрый расход из виджета"))
     }
 
-    @Test func performReturnsResultWithoutThrowing() async throws {
-        _ = try await OpenQuickExpenseWidgetIntent().perform()
-        let store = WidgetLaunchMarkerStore(containerURL: WidgetSharedStorage.containerURL())
-        _ = store.consumeMarker()
+    @Test(arguments: [true, false])
+    func performRequestsExactlyOneForm(ready: Bool) async throws {
+        let router = QuickExpenseRouter()
+        router.setUIReady(ready)
+        let diagnostics = FakeDiagnosticLogStore()
+        var intent = OpenQuickExpenseWidgetIntent()
+        intent.router = router
+        intent.diagnostics = diagnostics
+        _ = try await intent.perform()
+        #expect(router.isFormPresented == ready)
+        router.setUIReady(true)
+        #expect(router.isFormPresented)
+        router.closeForm()
+        router.setUIReady(false)
+        router.setUIReady(true)
+        #expect(!router.isFormPresented)
+        #expect(diagnostics.entries.count == 1)
+        #expect(diagnostics.entries.first?.event == DiagnosticEvent.widgetLaunchRequested)
+        #expect(diagnostics.entries.first?.availability == "виджет-кнопка (интент)")
+        #expect(diagnostics.entries.first?.resultText == "perform: app")
     }
 }
 
@@ -170,7 +186,7 @@ struct WidgetLaunchHandlingMarkerTests {
         return url
     }
 
-    @Test func consumeLaunchMarkerOpensFormAndLogsButton() throws {
+    @Test func consumeLaunchMarkerOpensFormAndLogsButton() async throws {
         let directoryURL = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         let markerStore = WidgetLaunchMarkerStore(containerURL: directoryURL)
@@ -178,10 +194,11 @@ struct WidgetLaunchHandlingMarkerTests {
         let router = QuickExpenseRouter()
         router.setUIReady(true)
         let diagnostics = FakeDiagnosticLogStore()
-        WidgetLaunchHandling.consumeLaunchMarker(
+        await WidgetLaunchHandling.checkLaunchMarker(
             diagnostics: diagnostics,
             router: router,
-            markerStore: markerStore
+            markerStore: markerStore,
+            wait: { Issue.record("Unexpected retry") }
         )
         #expect(router.isFormPresented == true)
         #expect(diagnostics.entries.count == 1)
@@ -191,19 +208,70 @@ struct WidgetLaunchHandlingMarkerTests {
         #expect(entry?.resultText?.contains("маркер запуска виджета") == true)
     }
 
-    @Test func consumeLaunchMarkerWithoutMarkerIsSilent() throws {
+    @Test func consumeLaunchMarkerWithoutMarkerIsSilent() async throws {
         let directoryURL = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         let markerStore = WidgetLaunchMarkerStore(containerURL: directoryURL)
         let router = QuickExpenseRouter()
         router.setUIReady(true)
         let diagnostics = FakeDiagnosticLogStore()
-        WidgetLaunchHandling.consumeLaunchMarker(
+        var retries = 0
+        await WidgetLaunchHandling.checkLaunchMarker(
             diagnostics: diagnostics,
             router: router,
-            markerStore: markerStore
+            markerStore: markerStore,
+            wait: { retries += 1 }
         )
+        #expect(retries == 4)
         #expect(router.isFormPresented == false)
+        #expect(diagnostics.entries.isEmpty)
+    }
+
+    @Test func ignoresLegacyAndExpiredMarkersThenHandlesLateWrite() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let now = Date(timeIntervalSince1970: 1000)
+        let legacy = WidgetLaunchMarkerStore(containerURL: directory, fileName: "widget-launch-marker.json")
+        try legacy.writeMarker(writtenAt: now)
+        let store = WidgetLaunchMarkerStore(containerURL: directory)
+        #expect(store.consumeMarker() == nil)
+        try store.writeMarker(writtenAt: now.addingTimeInterval(-60))
+        let router = QuickExpenseRouter()
+        router.setUIReady(true)
+        let diagnostics = FakeDiagnosticLogStore()
+        var retries = 0
+        await WidgetLaunchHandling.checkLaunchMarker(
+            diagnostics: diagnostics, router: router, markerStore: store, now: { now },
+            wait: {
+                retries += 1
+                try store.writeMarker(writtenAt: now)
+            }
+        )
+        #expect(retries == 1)
+        #expect(router.isFormPresented)
+        #expect(diagnostics.entries.count == 1)
+        #expect(store.consumeMarker() == nil)
+        #expect(legacy.consumeMarker() == now)
+    }
+
+    @Test func cancelledActivationStopsBeforeConsumingLateMarker() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = WidgetLaunchMarkerStore(containerURL: directory)
+        let router = QuickExpenseRouter()
+        router.setUIReady(true)
+        let diagnostics = FakeDiagnosticLogStore()
+        await Task { @MainActor in
+            await WidgetLaunchHandling.checkLaunchMarker(
+                diagnostics: diagnostics, router: router, markerStore: store,
+                wait: {
+                    try store.writeMarker()
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            )
+        }.value
+        #expect(store.consumeMarker() != nil)
+        #expect(!router.isFormPresented)
         #expect(diagnostics.entries.isEmpty)
     }
 }

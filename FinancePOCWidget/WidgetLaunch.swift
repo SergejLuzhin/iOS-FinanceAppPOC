@@ -25,7 +25,7 @@ final class WidgetLaunchMarkerStore {
     private let containerURL: URL?
     private let fileName: String
 
-    init(containerURL: URL?, fileName: String = "widget-launch-marker.json") {
+    init(containerURL: URL?, fileName: String = "widget-launch-marker-v2.json") {
         self.containerURL = containerURL
         self.fileName = fileName
     }
@@ -43,10 +43,12 @@ final class WidgetLaunchMarkerStore {
         guard let containerURL else { return nil }
         let fileURL = containerURL.appendingPathComponent(fileName)
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
-        defer { try? FileManager.default.removeItem(at: fileURL) }
-        guard let data = try? Data(contentsOf: fileURL),
-              let marker = try? JSONDecoder().decode(WidgetLaunchMarker.self, from: data)
-        else { return nil }
-        return marker.writtenAt
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        do {
+            try FileManager.default.removeItem(at: fileURL)
+            return try JSONDecoder().decode(WidgetLaunchMarker.self, from: data).writtenAt
+        } catch {
+            return nil
+        }
     }
 }
