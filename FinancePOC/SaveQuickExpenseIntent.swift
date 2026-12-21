@@ -45,7 +45,17 @@ struct SaveQuickExpenseIntent: AppIntent {
             )
             throw SaveQuickExpenseIntentError.invalidAmount(reason)
         }
-        let persisting = FileAppStateStore(directoryURL: documentDirectoryURL)
+        let containerURL = WidgetSharedStorage.containerURL()
+        let persisting = FileAppStateStore(directoryURL: containerURL)
+        let migrationResult = AppStateMigration.migrateIfNeeded(
+            shared: persisting,
+            legacy: FileAppStateStore(directoryURL: documentDirectoryURL),
+            markerURL: AppStateMigration.markerURL(containerURL: containerURL),
+            diagnostics: diagnostics
+        )
+        if case .failed(let error) = migrationResult {
+            throw SaveQuickExpenseIntentError.stateUnavailable(String(describing: error))
+        }
         _ = try Self.saveExpense(
             title: expenseTitle,
             amountMinor: amountMinor,
@@ -125,51 +135,53 @@ struct SaveQuickExpenseIntent: AppIntent {
         guard amountMinor > 0 else {
             throw SaveQuickExpenseIntentError.invalidAmount("значение \(amountMinor) коп.")
         }
-        var store: ExpenseStore
-        switch persisting.loadSnapshot() {
-        case .empty:
-            guard id == nil else {
-                throw SaveQuickExpenseIntentError.stateUnavailable("нет исходного состояния")
+        return try persisting.withLock {
+            var store: ExpenseStore
+            switch persisting.loadSnapshot() {
+            case .empty:
+                guard id == nil else {
+                    throw SaveQuickExpenseIntentError.stateUnavailable("нет исходного состояния")
+                }
+                store = ExpenseStore()
+            case .snapshot(let snapshot):
+                store = ExpenseStore(snapshot: snapshot)
+            case .failedRead(let error):
+                let reason = String(describing: error)
+                appendDiagnostic(
+                    entry: DiagnosticEntry(
+                        source: .unknown,
+                        event: DiagnosticEvent.saveFailed,
+                        availability: "фоновое сохранение не выполнено",
+                        resultText: reason
+                    ),
+                    diagnostics: diagnostics
+                )
+                throw SaveQuickExpenseIntentError.stateUnavailable(reason)
             }
-            store = ExpenseStore()
-        case .snapshot(let snapshot):
-            store = ExpenseStore(snapshot: snapshot)
-        case .failedRead(let error):
-            let reason = String(describing: error)
-            appendDiagnostic(
-                entry: DiagnosticEntry(
-                    source: .unknown,
-                    event: DiagnosticEvent.saveFailed,
-                    availability: "фоновое сохранение не выполнено",
-                    resultText: reason
-                ),
-                diagnostics: diagnostics
-            )
-            throw SaveQuickExpenseIntentError.stateUnavailable(reason)
-        }
-        if let id, let existing = store.expenses.first(where: { $0.id == id }) {
-            guard existing.amountMinor == amountMinor else {
-                throw SaveQuickExpenseIntentError.stateUnavailable("конфликт ID расхода")
+            if let id, let existing = store.expenses.first(where: { $0.id == id }) {
+                guard existing.amountMinor == amountMinor else {
+                    throw SaveQuickExpenseIntentError.stateUnavailable("конфликт ID расхода")
+                }
+                return existing
             }
-            return existing
-        }
-        var total = amountMinor
-        for item in store.expenses {
-            let (next, overflow) = total.addingReportingOverflow(item.amountMinor)
-            guard !overflow, item.amountMinor > 0 else {
-                throw SaveQuickExpenseIntentError.invalidAmount("недопустимая сумма расходов")
+            var total = amountMinor
+            for item in store.expenses {
+                let (next, overflow) = total.addingReportingOverflow(item.amountMinor)
+                guard !overflow, item.amountMinor > 0 else {
+                    throw SaveQuickExpenseIntentError.invalidAmount("недопустимая сумма расходов")
+                }
+                total = next
             }
-            total = next
+            let (balance, overflow) = store.initialBalanceMinor.subtractingReportingOverflow(total)
+            guard !overflow, balance != Int.min else {
+                throw SaveQuickExpenseIntentError.invalidAmount("переполнение баланса")
+            }
+            let expense = Expense(id: id ?? UUID(), amountMinor: amountMinor)
+            store.add(expense)
+            try persisting.saveSnapshot(store.appStateSnapshot())
+            recordSave(expense, title: title, diagnostics: diagnostics)
+            return expense
         }
-        let (balance, overflow) = store.initialBalanceMinor.subtractingReportingOverflow(total)
-        guard !overflow, balance != Int.min else {
-            throw SaveQuickExpenseIntentError.invalidAmount("переполнение баланса")
-        }
-        let expense = Expense(id: id ?? UUID(), amountMinor: amountMinor)
-        store.add(expense)
-        try persisting.saveSnapshot(store.appStateSnapshot())
-        recordSave(expense, title: title, diagnostics: diagnostics)
-        return expense
     }
 
     static func recordSave(_ expense: Expense, title: String, diagnostics: any DiagnosticLogPersisting) {

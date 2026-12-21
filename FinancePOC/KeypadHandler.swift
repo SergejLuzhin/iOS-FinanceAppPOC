@@ -10,10 +10,18 @@ struct KeypadHandler {
     static func live(state: (any AppStatePersisting)? = nil) -> KeypadHandler {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
         let container = WidgetSharedStorage.containerURL()
+        let resolvedState = state ?? FileAppStateStore(directoryURL: container)
+        let diagnostics = FileDiagnosticLogStore(directoryURL: documents)
+        _ = AppStateMigration.migrateIfNeeded(
+            shared: resolvedState,
+            legacy: FileAppStateStore(directoryURL: documents),
+            markerURL: AppStateMigration.markerURL(containerURL: container),
+            diagnostics: diagnostics
+        )
         return KeypadHandler(
             drafts: KeypadDraftStore(containerURL: container),
-            state: state ?? FileAppStateStore(directoryURL: documents),
-            diagnostics: FileDiagnosticLogStore(directoryURL: documents),
+            state: resolvedState,
+            diagnostics: diagnostics,
             publisher: WidgetSnapshotPublisher(
                 snapshotStore: WidgetSnapshotStore(containerURL: container),
                 timelineReloading: WidgetCenterTimelineReloader()
@@ -28,10 +36,12 @@ struct KeypadHandler {
                 guard draft.phase == .editing else { throw KeypadError.unresolvedSave }
             } catch CocoaError.fileReadNoSuchFile {
             }
-            guard case .empty = state.loadSnapshot() else { throw AppStateStoreError.invalidData }
-            let fresh = ExpenseStore()
-            try state.saveSnapshot(fresh.appStateSnapshot())
-            return fresh
+            return try state.withLock {
+                guard case .empty = state.loadSnapshot() else { throw AppStateStoreError.invalidData }
+                let fresh = ExpenseStore()
+                try state.saveSnapshot(fresh.appStateSnapshot())
+                return fresh
+            }
         }
     }
 

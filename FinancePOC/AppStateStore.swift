@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 struct AppStateSnapshot: Codable, Equatable, Sendable {
@@ -31,11 +32,14 @@ enum AppStateStoreError: Error {
     case missingDirectory
     case invalidData
     case unknownVersion(Int)
+    case busy
+    case unavailableState
 }
 
 protocol AppStatePersisting {
     func loadSnapshot() -> AppStateLoadResult
     func saveSnapshot(_ snapshot: AppStateSnapshot) throws
+    func withLock<T>(_ body: () throws -> T) throws -> T
 }
 
 final class FileAppStateStore: AppStatePersisting {
@@ -97,6 +101,27 @@ final class FileAppStateStore: AppStatePersisting {
             try? FileManager.default.removeItem(at: temporaryURL)
             throw error
         }
+    }
+
+    func withLock<T>(_ body: () throws -> T) throws -> T {
+        guard let directoryURL else {
+            throw AppStateStoreError.missingDirectory
+        }
+        let lockName = URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent + ".lock"
+        let path = directoryURL.appendingPathComponent(lockName).path
+        let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else {
+            throw AppStateStoreError.missingDirectory
+        }
+        defer { close(descriptor) }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            if errno == EWOULDBLOCK {
+                throw AppStateStoreError.busy
+            }
+            throw AppStateStoreError.missingDirectory
+        }
+        defer { flock(descriptor, LOCK_UN) }
+        return try body()
     }
 
     private static let encoder: JSONEncoder = {

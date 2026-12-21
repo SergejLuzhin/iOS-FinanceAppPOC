@@ -144,7 +144,9 @@ final class BackupImportFlow {
             return
         }
         do {
-            try persisting.saveSnapshot(file.snapshot)
+            try persisting.withLock {
+                try persisting.saveSnapshot(file.snapshot)
+            }
             pendingFile = nil
             onFinish(.restored(file.snapshot))
         } catch {

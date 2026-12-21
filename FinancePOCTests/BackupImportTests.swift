@@ -433,6 +433,8 @@ private struct FailingPersisting: AppStatePersisting {
     func saveSnapshot(_ snapshot: AppStateSnapshot) throws {
         throw FakePersistingError.writeFailed
     }
+
+    func withLock<T>(_ body: () throws -> T) throws -> T { try body() }
 }
 
 private enum FakePersistingError: Error {

@@ -22,7 +22,7 @@ struct ContentView: View {
     @State private var isNotificationScheduling = false
     @State private var widgetSnapshotResultText: String?
     private let persisting: any AppStatePersisting = FileAppStateStore(
-        directoryURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        directoryURL: WidgetSharedStorage.containerURL()
     )
     private let diagnosticPersisting: any DiagnosticLogPersisting = FileDiagnosticLogStore(
         directoryURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -87,21 +87,35 @@ struct ContentView: View {
         availability: String? = nil,
         resultText: String? = nil
     ) {
-        let entry = DiagnosticEntry(
+        diagnosticEntries = DiagnosticEntryAppender.append(
+            event: event,
             experimentId: experimentId,
             source: launchSource,
-            event: event,
             availability: availability,
-            resultText: resultText
+            resultText: resultText,
+            persisting: diagnosticPersisting
         )
-        let updated = Array((diagnosticEntries + [entry]).suffix(FileDiagnosticLogStore.retentionLimit))
-        diagnosticEntries = updated
-        try? diagnosticPersisting.saveEntries(updated)
     }
 
     private func startBackupExport(folderURLs: [URL]) {
-        guard let store else { return }
-        let snapshot = store.appStateSnapshot()
+        guard store != nil else { return }
+        let snapshot: AppStateSnapshot
+        do {
+            snapshot = try persisting.withLock {
+                guard case .snapshot(let current) = persisting.loadSnapshot() else {
+                    throw AppStateStoreError.unavailableState
+                }
+                return current
+            }
+        } catch {
+            appendDiagnostic(
+                event: BackupDiagnosticEvent.failed,
+                availability: "копия не сохранена",
+                resultText: String(describing: error)
+            )
+            backupErrorText = "Не удалось сохранить копию: \(String(describing: error))"
+            return
+        }
         let flow = BackupExportFlow(onFinish: { outcome in
             switch outcome {
             case .saved(let url):
@@ -157,53 +171,68 @@ struct ContentView: View {
 
     private func loadState() {
         loadDiagnosticEntries()
-        switch persisting.loadSnapshot() {
-        case .empty:
-            do {
-                let fresh = try KeypadHandler.live(state: persisting).initializeMissingState()
-                store = fresh
+        let migrationResult = AppStateMigration.migrateIfNeeded(
+            shared: persisting,
+            legacy: FileAppStateStore(
+                directoryURL: FileManager.default.urls(
+                    for: .documentDirectory,
+                    in: .userDomainMask
+                ).first
+            ),
+            markerURL: AppStateMigration.markerURL(containerURL: WidgetSharedStorage.containerURL()),
+            diagnostics: diagnosticPersisting
+        )
+        if case .failed = migrationResult {
+            loadErrorText = "Не удалось прочитать сохранённые данные"
+        } else {
+            switch persisting.loadSnapshot() {
+            case .empty:
+                do {
+                    let fresh = try KeypadHandler.live(state: persisting).initializeMissingState()
+                    store = fresh
+                    appendDiagnostic(
+                        event: DiagnosticEvent.appLaunch,
+                        availability: "первый запуск",
+                        resultText: BuildInfo.launchResultText(
+                            controlLabel: fresh.controlLabel,
+                            expenseCount: fresh.expenses.count,
+                            version: BuildInfo.versionText
+                        )
+                    )
+                } catch KeypadError.unresolvedSave {
+                    loadErrorText = "Нет файла расходов. Нельзя проверить сохранение из виджета."
+                    appendDiagnostic(
+                        event: DiagnosticEvent.loadFailed,
+                        availability: "сверка виджета невозможна",
+                        resultText: "файл расходов отсутствует, новая база не создана"
+                    )
+                } catch {
+                    loadErrorText = "Не удалось сохранить данные"
+                    appendDiagnostic(
+                        event: DiagnosticEvent.saveFailed,
+                        availability: "начальное состояние не записано",
+                        resultText: "не удалось сохранить начальное состояние"
+                    )
+                }
+            case .snapshot(let snapshot):
+                store = ExpenseStore(snapshot: snapshot)
                 appendDiagnostic(
                     event: DiagnosticEvent.appLaunch,
-                    availability: "первый запуск",
+                    availability: "состояние загружено",
                     resultText: BuildInfo.launchResultText(
-                        controlLabel: fresh.controlLabel,
-                        expenseCount: fresh.expenses.count,
+                        controlLabel: snapshot.controlLabel,
+                        expenseCount: snapshot.expenses.count,
                         version: BuildInfo.versionText
                     )
                 )
-            } catch KeypadError.unresolvedSave {
-                loadErrorText = "Нет файла расходов. Нельзя проверить сохранение из виджета."
+            case .failedRead(let error):
+                loadErrorText = "Не удалось прочитать сохранённые данные"
                 appendDiagnostic(
                     event: DiagnosticEvent.loadFailed,
-                    availability: "сверка виджета невозможна",
-                    resultText: "файл расходов отсутствует, новая база не создана"
-                )
-            } catch {
-                loadErrorText = "Не удалось сохранить данные"
-                appendDiagnostic(
-                    event: DiagnosticEvent.saveFailed,
-                    availability: "начальное состояние не записано",
-                    resultText: "не удалось сохранить начальное состояние"
+                    availability: "состояние недоступно",
+                    resultText: String(describing: error)
                 )
             }
-        case .snapshot(let snapshot):
-            store = ExpenseStore(snapshot: snapshot)
-            appendDiagnostic(
-                event: DiagnosticEvent.appLaunch,
-                availability: "состояние загружено",
-                resultText: BuildInfo.launchResultText(
-                    controlLabel: snapshot.controlLabel,
-                    expenseCount: snapshot.expenses.count,
-                    version: BuildInfo.versionText
-                )
-            )
-        case .failedRead(let error):
-            loadErrorText = "Не удалось прочитать сохранённые данные"
-            appendDiagnostic(
-                event: DiagnosticEvent.loadFailed,
-                availability: "состояние недоступно",
-                resultText: String(describing: error)
-            )
         }
         quickExpenseRouter.setUIReady(store != nil)
         notificationRouter.setUIReady(store != nil)
@@ -631,6 +660,62 @@ struct ContentView: View {
     }
 }
 
+enum DiagnosticEntryAppender {
+    static func append(
+        event: String,
+        experimentId: String?,
+        source: DiagnosticLaunchSource,
+        availability: String?,
+        resultText: String?,
+        persisting: any DiagnosticLogPersisting
+    ) -> [DiagnosticEntry] {
+        let existing: [DiagnosticEntry]
+        switch persisting.loadEntries() {
+        case .empty:
+            existing = []
+        case .entries(let entries):
+            existing = entries
+        case .failedRead:
+            existing = []
+        }
+        let entry = DiagnosticEntry(
+            experimentId: experimentId,
+            source: source,
+            event: event,
+            availability: availability,
+            resultText: resultText
+        )
+        let updated = Array((existing + [entry]).suffix(FileDiagnosticLogStore.retentionLimit))
+        try? persisting.saveEntries(updated)
+        return updated
+    }
+}
+
+enum AddExpensePersistence {
+    static func persistNewExpense(
+        expense: Expense,
+        persisting: any AppStatePersisting
+    ) throws -> ExpenseStore {
+        try persisting.withLock {
+            var diskStore: ExpenseStore
+            switch persisting.loadSnapshot() {
+            case .snapshot(let snapshot):
+                diskStore = ExpenseStore(snapshot: snapshot)
+            case .failedRead(let error):
+                throw error
+            case .empty:
+                throw AppStateStoreError.unavailableState
+            }
+            guard !diskStore.expenses.contains(where: { $0.id == expense.id }) else {
+                return diskStore
+            }
+            diskStore.add(expense)
+            try persisting.saveSnapshot(diskStore.appStateSnapshot())
+            return diskStore
+        }
+    }
+}
+
 struct AddExpenseSheetView: View {
     @Binding var store: ExpenseStore
     let persisting: any AppStatePersisting
@@ -682,9 +767,12 @@ struct AddExpenseSheetView: View {
                     Button("Сохранить") {
                         var updatedStore = store
                         guard let expense = formModel.save(into: &updatedStore) else { return }
-                        store = updatedStore
                         do {
-                            try persisting.saveSnapshot(updatedStore.appStateSnapshot())
+                            let persistedStore = try AddExpensePersistence.persistNewExpense(
+                                expense: expense,
+                                persisting: persisting
+                            )
+                            store = persistedStore
                             logDiagnostic?(
                                 DiagnosticEvent.expenseSaved,
                                 "сохранено на диск",
@@ -693,12 +781,12 @@ struct AddExpenseSheetView: View {
                                     titleText: titleText
                                 )
                             )
-                            onExpensePersisted?(updatedStore.balanceMinor)
+                            onExpensePersisted?(persistedStore.balanceMinor)
                             dismiss()
                         } catch {
                             logDiagnostic?(
                                 DiagnosticEvent.saveFailed,
-                                "в памяти, не сохранено",
+                                "не сохранено",
                                 "не удалось записать состояние на диск"
                             )
                             onSaveError?("Не удалось сохранить данные на диск")

@@ -19,6 +19,7 @@ enum DiagnosticLaunchSourceDetector {
 
 enum DiagnosticEvent {
     static let appLaunch = "app_launch"
+    static let appStateMigrated = "app_state_migrated"
     static let expenseSaved = "expense_saved"
     static let saveFailed = "save_failed"
     static let loadFailed = "load_failed"

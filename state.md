@@ -1,11 +1,29 @@
-# FinancePOC — checkpoint 2026-12-21
+# FinancePOC — checkpoint 2026-12-21 (этап 17Б.1 — completed)
 
-Этап 17 и 17Б — `in_progress`. Пользователь согласовал перенос основного хранилища расходов в App Group в два шага. Блокер согласования снят. 17Б.1 и 17Б.2 — `pending`. Реализация не начата, база остаётся в приложении.
+Этап 17Б.1 «Перенос данных и проверка приложения и Back Tap» — `completed` (plan.md, stages/stage-17.md §17Б.1). Реализация и автоматические проверки PASS; ручная фаза на iPhone подтверждена пользователем (все обязательные шаги PASS); независимый `stage-tester` (циклы 1–2) подтвердил все технические критерии приёмки. Единственный формальный дефект цикла 2 — устаревшая формулировка состояния в двух документах — устранён. Клавиатура виджета — известный дефект 17Б (не регресс, не критерий приёмки), цель 17Б.2.
 
-17Б: `FinancePOC.xcodeproj/project.xcproj`, `FinancePOC/{ContentView,DiagnosticLogView,KeypadHandler,SaveQuickExpenseIntent,WidgetSnapshotPublisher}.swift`, `FinancePOCWidget/{FinancePOCWidgetBundle,KeypadDraft,KeypadEditIntent,KeypadIntent,KeypadTrace,KeypadWidget,WidgetKind,WidgetText}.swift`, `FinancePOCTests/{KeypadTests,WidgetSnapshotPublisherTests}.swift`, `stages/stage-17.md`, `plan.md`, `state.md`. Исходные изменения 17А и `UserInterfaceState.xcuserstate` сохранены.
+## Изменённые/новые файлы
 
-- 1.0 (16), iPhone — FAIL: одиночная «8» из фона, мигает «0 ₽», новых событий нет. Причина не установлена.
-- 1.0 (17) — PASS: `git diff --check`, сборки iOS и симулятора, подписи, App Group, метаданные, анализ, 223/223 теста и запуск на симуляторе iPhone 18 Pro с iOS 27.3. Независимо подтверждены исправления инициализации базы при `pending` и журнала при неоднозначной записи.
-- `stage-tester`: BLOCKED по ручной части. iPhone, 1.0 (17): ввод «8» PASS, `467DFA69` r1 → r2. Сохранение 8 ₽ FAIL по наблюдению пользователя. Нет отметок `save` и новых событий приложения. В новом сеансе `5134F776` экран и последнее чтение провайдера — r2, но `delete` записал r4. Причина не установлена. Матрица 850 ₽ и 12,50 ₽ и согласование POC-06 — NOT_RUN.
+- Создано: `FinancePOC/AppStateMigration.swift`, `FinancePOCTests/AppStateMigrationTests.swift` (15 тестов), `FinancePOCTests/AppStateStoreLockTests.swift` (9 тестов).
+- Изменено: `FinancePOC/{AppStateStore,SaveQuickExpenseIntent,ContentView,KeypadHandler,BackupImport,DiagnosticLog}.swift`, `FinancePOCTests/BackupImportTests.swift`, `FinancePOC.xcodeproj/project.xcproj` (1.0 (18) в обоих таргетах), `plan.md`, `stages/stage-17.md`, `state.md`. `UserInterfaceState.xcuserstate` — побочный эффект сборок, сохранён.
+- Не тронуто: `FinancePOCWidget/*`, entitlements, схема, `docs/POC.md`, старые §§17Б.0–17Б.5.
 
-Сейчас изменены только `plan.md`, `stages/stage-17.md`, `state.md`. Проверки новой архитектуры — NOT_RUN. Следующий вызов — только 17Б.1: подробный план, внешняя копия до обновления, безопасная миграция и проверка приложения и прежнего Back Tap. Прямую запись из расширения не подключать до успешной приёмки 17Б.1 на iPhone и отдельного вызова 17Б.2.
+## Ключевые решения
+
+- Единый источник — `app-state.json` в контейнере App Group через существующий `FileAppStateStore`/`AppStateSnapshot` v1; старый `Documents/app-state.json` после миграции не читается, не пишется и не удаляется.
+- Миграция `AppStateMigration.migrateIfNeeded` под `withLock`: копия → обратное чтение → маркер `app-state-migration.json` → событие `app_state_migrated`; идемпотентна; при ошибке не создаёт пустую/параллельную базу; маркер без состояния → отказ (без воскрешения legacy).
+- Защита конкуренции: `withLock` (flock `app-state.lock`, `LOCK_NB`, busy → диагностируемый отказ) в протоколе `AppStatePersisting`; все составные операции под блокировкой. Порядок: черновик (внешняя) → состояние (внутренняя).
+- Журнал испытаний: `ContentView.appendDiagnostic` делегирует `DiagnosticEntryAppender.append` — перечитывает стор перед записью (исправление цикла 1: событие миграции не затирается экранными событиями). Сам журнал остаётся в Documents.
+- Гарантия миграции: `loadState()` (UI), `SaveQuickExpenseIntent.perform()` (Back Tap), `KeypadHandler.live()` (путь виджета). Контракт команды «Сохранить быстрый расход» не изменён. Запись из расширения не подключается (17Б.2).
+
+## Проверки (2026-12-21, Xcode 27.3, iOS SDK 27.3)
+
+- PASS: полный Test на симуляторе iPhone 18 Pro iOS 27.3 — **247/247** в 33 наборах (baseline 223 + 15 миграция + 9 блокировки/конкуренция); подтверждено независимо (`stage-tester`, циклы 1–2; код не менялся).
+- PASS: `analyze` — 0 предупреждений; сборка `generic/platform=iOS` с подписью (Apple Development: luzhin.s@ya.ru, TeamIdentifier KGDQ4LAGJX); версии 1.0 (18)/18; метаданные App Intents (контракт Back Tap не изменён); `git diff --check`.
+- PASS: ручная фаза на iPhone (§17Б.1.7) — все обязательные шаги 2–7 PASS (таблица наблюдений в `stages/stage-17.md` §17Б.1.7): установка поверх (1.0 (18)), значения/`app_state_migrated` совпали, расход через приложение и Back Tap, перезапуск (один ID на расход, баланс верен), баланс малого виджета. Стоп-правило не сработало.
+- Клавиатура виджета (вне критериев приёмки 17Б.1): «зависает при сохранении, расход не сохраняется»; расхода нет в списке, в журнале нет новой строки `save` → интент не доставляется в `perform()` (известный класс отказа 17Б, тот же что в 1.0 (17)). Не регресс 1.0 (18): `FinancePOCWidget/*` не менялся (подтверждено `stage-tester`, цикл 2). Средство — 17Б.2 (запись из расширения).
+- NOT_RUN: интерактивные экраны симулятора (тапы); flock в App Group на физическом устройстве (прецедент 1.0 (16)); внешняя копия («Экспорт копии») до обновления отдельно не подтверждена (не критерий приёмки).
+
+## Следующий шаг
+
+Этап 17Б.1 — `completed`. Следующий — этап 17Б.2 «Сохранение непосредственно из большого виджета» (запись из расширения в общее хранилище без запуска интерфейса приложения — средство против «зависания» клавиатуры виджета). Начинать только отдельным вызовом `/execute-stage` с подробным планом в `stages/stage-17.md` до работы. Итог POC-06 не согласован; `docs/POC.md` не менять. Git-коммиты не выполняются — изменения передаются пользователю для индексации.
