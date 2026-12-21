@@ -9,12 +9,15 @@ struct TestWidgetView: View {
             Text(entry.body)
                 .font(.footnote)
                 .multilineTextAlignment(.leading)
-            Button(intent: OpenQuickExpenseWidgetIntent()) {
-                Text("Быстрый расход")
-                    .font(.caption)
+            if let url = WidgetLaunch.expenseShortcutURL {
+                Link(destination: url) {
+                    Image(systemName: "plus")
+                        .font(.headline)
+                        .frame(width: 44, height: 36)
+                        .background(.tint.opacity(0.15), in: Capsule())
+                }
+                .accessibilityLabel("Запустить команду «Сохранить быстрый расход»")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding()

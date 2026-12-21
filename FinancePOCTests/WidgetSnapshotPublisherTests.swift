@@ -62,7 +62,7 @@ struct WidgetSnapshotPublisherTests {
         #expect(savedResultText?.contains("изменение \(snapshot.changeNumber)") == true)
     }
 
-    @Test func publishRequestsReloadForTestWidgetKind() throws {
+    @Test func publishRequestsReloadForBothWidgets() throws {
         let directoryURL = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         let reloader = FakeTimelineReloader()
@@ -70,8 +70,12 @@ struct WidgetSnapshotPublisherTests {
             snapshotStore: WidgetSnapshotStore(containerURL: directoryURL),
             timelineReloading: reloader
         )
-        _ = try publisher.publish(balanceMinor: 913_750, sourceText: "тест") { _, _, _ in }
-        #expect(reloader.requestedKinds == [WidgetKind.test])
+        var reloadText: String?
+        _ = try publisher.publish(balanceMinor: 913_750, sourceText: "тест") { event, _, text in
+            if event == DiagnosticEvent.widgetTimelineReloadRequested { reloadText = text }
+        }
+        #expect(reloader.requestedKinds == [WidgetKind.test, WidgetKind.keypad])
+        #expect(reloadText == "запрошен reload timelines kind FinancePOCWidgetTest, FinancePOCKeypad")
         #expect(WidgetKind.test == "FinancePOCWidgetTest")
     }
 

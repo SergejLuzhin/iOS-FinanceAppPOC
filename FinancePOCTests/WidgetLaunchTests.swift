@@ -5,6 +5,30 @@ import Testing
 @testable import FinancePOC
 
 struct WidgetLaunchURLTests {
+    @Test func expenseShortcutTargetsBackTapCommand() throws {
+        let url = try #require(WidgetLaunch.expenseShortcutURL)
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(components.scheme == "shortcuts")
+        #expect(components.host == "run-shortcut")
+        #expect(components.path.isEmpty)
+        #expect(components.queryItems == [URLQueryItem(name: "name", value: "Сохранить быстрый расход")])
+        #expect(components.fragment == nil)
+        #expect(!WidgetLaunch.isQuickExpenseRequest(url))
+    }
+
+    @Test func shortcutNameRoundTripsAsOneParameter() throws {
+        let name = "Расход (фон) & #1 50%"
+        let url = try #require(WidgetLaunch.shortcutURL(named: name))
+        let components = try #require(URLComponents(string: url.absoluteString))
+        #expect(components.queryItems == [URLQueryItem(name: "name", value: name)])
+        #expect(components.fragment == nil)
+    }
+
+    @Test func shortcutRejectsBlankNames() {
+        #expect(WidgetLaunch.shortcutURL(named: "") == nil)
+        #expect(WidgetLaunch.shortcutURL(named: " \t\n") == nil)
+    }
+
     @Test func quickExpenseURLIsStableLiteral() {
         #expect(WidgetLaunch.quickExpenseURL.absoluteString == "financepoc://quick-expense")
     }
@@ -39,6 +63,17 @@ final class FakeDiagnosticLogStore: DiagnosticLogPersisting {
 }
 
 struct WidgetLaunchHandlingURLTests {
+    @Test func expenseShortcutDoesNotRequestFormOrLogLink() throws {
+        let url = try #require(WidgetLaunch.expenseShortcutURL)
+        let router = QuickExpenseRouter()
+        let diagnostics = FakeDiagnosticLogStore()
+        WidgetLaunchHandling.handleURL(url, diagnostics: diagnostics, router: router)
+        #expect(!router.isFormPresented)
+        router.setUIReady(true)
+        #expect(!router.isFormPresented)
+        #expect(diagnostics.entries.isEmpty)
+    }
+
     @Test func handleURLOpensFormAndLogsWidgetLink() {
         let router = QuickExpenseRouter()
         router.setUIReady(true)

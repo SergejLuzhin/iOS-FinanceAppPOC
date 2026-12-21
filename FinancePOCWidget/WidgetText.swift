@@ -24,9 +24,9 @@ enum WidgetText {
         }
     }
 
-    private static func balanceText(fromMinor minor: Int) -> String {
+    static func balanceText(fromMinor minor: Int) -> String {
         let sign = minor < 0 ? "-" : ""
-        let absoluteMinor = abs(minor)
+        let absoluteMinor = minor.magnitude
         let rubles = absoluteMinor / 100
         let kopecks = absoluteMinor % 100
         let kopecksText = kopecks < 10 ? "0\(kopecks)" : "\(kopecks)"

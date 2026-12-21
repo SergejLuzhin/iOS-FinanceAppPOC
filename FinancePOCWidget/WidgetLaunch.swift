@@ -3,6 +3,16 @@ import Foundation
 enum WidgetLaunch {
     static let urlScheme = "financepoc"
     static let quickExpenseHost = "quick-expense"
+    static let expenseShortcutURL = shortcutURL(named: "Сохранить быстрый расход")
+
+    static func shortcutURL(named name: String) -> URL? {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        var components = URLComponents()
+        components.scheme = "shortcuts"
+        components.host = "run-shortcut"
+        components.queryItems = [URLQueryItem(name: "name", value: name)]
+        return components.url
+    }
 
     static var quickExpenseURL: URL {
         URL(string: "\(urlScheme)://\(quickExpenseHost)")!

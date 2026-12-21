@@ -38,6 +38,9 @@
         {
           "target": "FinancePOC",
           "inclusions": [
+            "KeypadDraft.swift",
+            "KeypadIntent.swift",
+            "KeypadTrace.swift",
             "OpenQuickExpenseWidgetIntent.swift",
             "WidgetKind.swift",
             "WidgetLaunch.swift",
@@ -71,7 +74,7 @@
         "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
         "CODE_SIGN_ENTITLEMENTS": "FinancePOC/FinancePOC.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "14",
+        "CURRENT_PROJECT_VERSION": "17",
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_HARDENED_RUNTIME": "YES",
         "ENABLE_PREVIEWS": "YES",
@@ -140,7 +143,7 @@
       "build-settings": {
         "CODE_SIGN_ENTITLEMENTS": "FinancePOCWidget/FinancePOCWidget.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "14",
+        "CURRENT_PROJECT_VERSION": "17",
         "GENERATE_INFOPLIST_FILE": "NO",
         "INFOPLIST_FILE": "FinancePOCWidget/Info.plist",
         "IPHONEOS_DEPLOYMENT_TARGET": "27.0",

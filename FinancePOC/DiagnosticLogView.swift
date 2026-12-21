@@ -6,15 +6,23 @@ struct DiagnosticLogView: View {
     let loadFailed: Bool
     @State private var selectedIDs: Set<UUID> = []
     @State private var isCopyConfirmed = false
+    @State private var keypadTrace = ""
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Group {
-                if entries.isEmpty && !loadFailed {
+                if entries.isEmpty && !loadFailed && keypadTrace.isEmpty {
                     ContentUnavailableView("Журнал пуст", systemImage: "doc.text")
                 } else {
                     List(selection: $selectedIDs) {
+                        if !keypadTrace.isEmpty {
+                            Section("Клавиатура · последние отметки") {
+                                Text(keypadTrace)
+                                    .font(.caption.monospaced())
+                                    .textSelection(.enabled)
+                            }
+                        }
                         if loadFailed {
                             Text("Журнал повреждён, показаны новые записи")
                                 .font(.caption)
@@ -30,6 +38,9 @@ struct DiagnosticLogView: View {
                 }
             }
             .navigationTitle("Журнал испытаний")
+            .onAppear {
+                keypadTrace = KeypadTrace.latest(in: WidgetSharedStorage.containerURL())
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") {
@@ -38,6 +49,11 @@ struct DiagnosticLogView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Menu("Копировать") {
+                        Button("Копировать отметки клавиатуры") {
+                            UIPasteboard.general.string = keypadTrace
+                            isCopyConfirmed = true
+                        }
+                        .disabled(keypadTrace.isEmpty)
                         Button("Копировать выбранные") {
                             copySelected()
                         }

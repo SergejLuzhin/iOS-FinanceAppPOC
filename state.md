@@ -1,13 +1,11 @@
-# FinancePOC — checkpoint 2026-12-20
+# FinancePOC — checkpoint 2026-12-21
 
-Этап 17, POC-06 — `in_progress`. Начало: чистое дерево, `d1f7758`. Ссылка на 12 — PASS; открытие формы кнопкой на 13 — FAIL. На 14 пользователь подтвердил запуск приложения с формой, но поставил под вопрос дублирование ссылки (§14.1 `stages/stage-17.md`).
+Этап 17 и 17Б — `in_progress`. Пользователь согласовал перенос основного хранилища расходов в App Group в два шага. Блокер согласования снят. 17Б.1 и 17Б.2 — `pending`. Реализация не начата, база остаётся в приложении.
 
-Изменены `FinancePOC.xcodeproj/project.xcproj`, `FinancePOC/{AppDelegate,ContentView,WidgetLaunchHandling}.swift`, `FinancePOCWidget/{OpenQuickExpenseWidgetIntent,WidgetLaunch}.swift`, `FinancePOCTests/WidgetLaunchTests.swift`, `stages/stage-17.md`, `plan.md`, `state.md`. Посторонний `xcuserstate` не трогать.
+17Б: `FinancePOC.xcodeproj/project.xcproj`, `FinancePOC/{ContentView,DiagnosticLogView,KeypadHandler,SaveQuickExpenseIntent,WidgetSnapshotPublisher}.swift`, `FinancePOCWidget/{FinancePOCWidgetBundle,KeypadDraft,KeypadEditIntent,KeypadIntent,KeypadTrace,KeypadWidget,WidgetKind,WidgetText}.swift`, `FinancePOCTests/{KeypadTests,WidgetSnapshotPublisherTests}.swift`, `stages/stage-17.md`, `plan.md`, `state.md`. Исходные изменения 17А и `UserInterfaceState.xcuserstate` сохранены.
 
-1.0 (14): прямой запрос общей формы из интента приложения; для расширения — маркер v2 и ограниченные проверки в активной сцене. Процесс исполнения на устройстве не установлен.
+- 1.0 (16), iPhone — FAIL: одиночная «8» из фона, мигает «0 ₽», новых событий нет. Причина не установлена.
+- 1.0 (17) — PASS: `git diff --check`, сборки iOS и симулятора, подписи, App Group, метаданные, анализ, 223/223 теста и запуск на симуляторе iPhone 18 Pro с iOS 27.3. Независимо подтверждены исправления инициализации базы при `pending` и журнала при неоднозначной записи.
+- `stage-tester`: BLOCKED по ручной части. iPhone, 1.0 (17): ввод «8» PASS, `467DFA69` r1 → r2. Сохранение 8 ₽ FAIL по наблюдению пользователя. Нет отметок `save` и новых событий приложения. В новом сеансе `5134F776` экран и последнее чтение провайдера — r2, но `delete` записал r4. Причина не установлена. Матрица 850 ₽ и 12,50 ₽ и согласование POC-06 — NOT_RUN.
 
-- PASS: сборка iOS, версии и флаги Debug/Release, подписи, App Group, метаданные двух целей, 203/203 теста (iPhone 18 Pro, iOS 27.3), `git diff --check`.
-- stage-tester: BLOCKED по ручной фазе; дефектов нет, анализ и обычный запуск в симуляторе PASS.
-- iPhone 14-я сборка: открытие формы PASS без уточнения состояния. Раздельные опыты холодного запуска/фона с отменой и журналом, сохранение 850 ₽, сверка виджета и целостности — NOT_RUN (нет результатов).
-
-Пользователь согласовал два отдельных опыта в `plan.md`. Следующий вызов — только 17А: запуск команды Back Tap из виджета FinancePOC. Затем отдельным вызовом 17Б: собственная цифровая клавиатура из кнопок виджета. Оба `pending`, проверки NOT_RUN. §§6.4–6.6 описывают исходную кнопку, не новые опыты. После обоих опытов согласовать итог POC-06. Этап 18 не начат.
+Сейчас изменены только `plan.md`, `stages/stage-17.md`, `state.md`. Проверки новой архитектуры — NOT_RUN. Следующий вызов — только 17Б.1: подробный план, внешняя копия до обновления, безопасная миграция и проверка приложения и прежнего Back Tap. Прямую запись из расширения не подключать до успешной приёмки 17Б.1 на iPhone и отдельного вызова 17Б.2.

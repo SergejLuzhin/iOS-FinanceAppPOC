@@ -38,10 +38,11 @@ struct WidgetSnapshotPublisher {
             "метка \(snapshot.label), изменение \(snapshot.changeNumber), источник \(sourceText)"
         )
         timelineReloading.reloadTimelines(ofKind: WidgetKind.test)
+        timelineReloading.reloadTimelines(ofKind: WidgetKind.keypad)
         log(
             DiagnosticEvent.widgetTimelineReloadRequested,
             "запрошено обновление виджета",
-            "запрошен reload timelines kind \(WidgetKind.test)"
+            "запрошен reload timelines kind \(WidgetKind.test), \(WidgetKind.keypad)"
         )
         return snapshot
     }

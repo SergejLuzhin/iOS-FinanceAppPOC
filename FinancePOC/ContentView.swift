@@ -159,9 +159,8 @@ struct ContentView: View {
         loadDiagnosticEntries()
         switch persisting.loadSnapshot() {
         case .empty:
-            let fresh = ExpenseStore()
             do {
-                try persisting.saveSnapshot(fresh.appStateSnapshot())
+                let fresh = try KeypadHandler.live(state: persisting).initializeMissingState()
                 store = fresh
                 appendDiagnostic(
                     event: DiagnosticEvent.appLaunch,
@@ -171,6 +170,13 @@ struct ContentView: View {
                         expenseCount: fresh.expenses.count,
                         version: BuildInfo.versionText
                     )
+                )
+            } catch KeypadError.unresolvedSave {
+                loadErrorText = "Нет файла расходов. Нельзя проверить сохранение из виджета."
+                appendDiagnostic(
+                    event: DiagnosticEvent.loadFailed,
+                    availability: "сверка виджета невозможна",
+                    resultText: "файл расходов отсутствует, новая база не создана"
                 )
             } catch {
                 loadErrorText = "Не удалось сохранить данные"
@@ -463,6 +469,12 @@ struct ContentView: View {
         }
         .task {
             loadState()
+            do {
+                try KeypadHandler.live().prepare()
+            } catch {
+                appendDiagnostic(event: DiagnosticEvent.loadFailed, availability: "Клавиатура 17Б", resultText: String(describing: error))
+            }
+            WidgetCenterTimelineReloader().reloadTimelines(ofKind: WidgetKind.keypad)
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
@@ -532,6 +544,7 @@ struct ContentView: View {
                         .foregroundStyle(.orange)
                 }
                 Button("Открыть журнал (\(diagnosticEntries.count))") {
+                    loadDiagnosticEntries()
                     isDiagnosticLogPresented = true
                 }
                 .font(.footnote)
