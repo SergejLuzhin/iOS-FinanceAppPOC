@@ -239,8 +239,8 @@ struct KeypadTests {
         #expect(fixture.reloader.requestedKinds.count == 2)
     }
 
-    @Test func backgroundExecutionInMainProcessOnly() {
-        #expect(KeypadIntent.allowedExecutionTargets == [.main])
+    @Test func saveIntentExecutesInWidgetExtension() {
+        #expect(KeypadIntent.allowedExecutionTargets == [.widgetKitExtension])
         #expect(KeypadIntent.supportedModes == .background)
         #expect(!KeypadIntent.isDiscoverable)
         let draft = KeypadDraft(revision: 4, text: "12,5")

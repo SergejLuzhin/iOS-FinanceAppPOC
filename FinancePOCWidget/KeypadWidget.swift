@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import WidgetKit
 
@@ -62,6 +63,8 @@ private struct KeypadProvider: TimelineProvider {
 private struct KeypadView: View {
     let entry: KeypadEntry
     private let rows = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [",", "0", "delete"]]
+    private static let buildLabel =
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
 
     var body: some View {
         VStack(spacing: 5) {
@@ -72,7 +75,7 @@ private struct KeypadView: View {
                 Text("\(draft.text.isEmpty ? "0" : draft.text) ₽")
                     .font(.system(size: 32, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                Text("17 · r\(draft.revision) · \(draft.message.isEmpty ? "Введите сумму расхода" : draft.message)")
+                Text("\(Self.buildLabel) · r\(draft.revision) · \(draft.message.isEmpty ? "Введите сумму расхода" : draft.message)")
                     .font(.footnote)
                 ForEach(rows, id: \.self) { row in
                     HStack(spacing: 6) {
