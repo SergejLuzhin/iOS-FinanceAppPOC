@@ -11,6 +11,9 @@ permissions:
   - action: subagent
     resource: stage-tester
     effect: allow
+  - action: subagent
+    resource: ios-ui-tester
+    effect: allow
   - action: shell
     resource: "git add *"
     effect: deny
