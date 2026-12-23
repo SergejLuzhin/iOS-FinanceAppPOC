@@ -1,6 +1,7 @@
 ---
 description: Независимо проверяет один этап; не меняет исходники и планы
 mode: subagent
+model: openai/gpt-6.2-sol#medium
 permissions:
   - action: edit
     resource: "*"
