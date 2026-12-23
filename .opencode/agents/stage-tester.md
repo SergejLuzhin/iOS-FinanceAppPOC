@@ -1,7 +1,7 @@
 ---
 description: Независимо проверяет один этап; не меняет исходники и планы
 mode: subagent
-model: openai/gpt-6.2-sol#medium
+model: kimi-code-plan-global/k3.1-pro#high
 permissions:
   - action: edit
     resource: "*"
