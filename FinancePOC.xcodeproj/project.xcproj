@@ -12,6 +12,7 @@
   },
   "files": [
     { "path": "plan.md" },
+    { "path": "project-context.md" },
     { "path": "state.md" },
     { "kind": "folder", "path": "docs", "target-membership": [ "FinancePOC" ] },
     {

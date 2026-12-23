@@ -1,0 +1,37 @@
+# FinancePOC — карта проекта
+
+FinancePOC — прототип учёта личных финансов на SwiftUI. На условных данных проверяем, как быстро записать расход, сохранить данные при обновлении и показать их в виджете при бесплатной подписи Personal Team. Основной сценарий: открыть форму → ввести сумму → сохранить → проверить баланс и список расходов.
+
+## Где искать требования и результаты
+
+- `plan.md` → «Как выполнять план» и выбранный этап: границы опыта, критерии и обязательные проверки. `state.md` — точка продолжения, `stages/stage-XX.md` — подробности одного этапа.
+- `docs/PRODUCT_VISION.md` — назначение и цели по времени. `docs/PRD.md` — требования к продукту (§2 — навигация, §4 — операции, §10 — интеграции с iOS, §11 — резервные копии, §13 — сценарии). Это не перечень уже реализованных возможностей.
+- `docs/ROADMAP.md` — границы PoC и дальнейшие шаги; `docs/BACKLOG.md` — отложенные идеи.
+- `docs/POC.md` → §4 — матрица проверок, §6 — условия и фактические результаты по ID опыта. `docs/SAFE_UPDATE.md` → §§1–4 — порядок обновления поверх установленного приложения и условия остановки.
+
+## Приложение и навигация
+
+В этом и следующем разделах файлы без каталога находятся в `FinancePOC/`.
+
+- `MyApp.swift` → `ContentView.swift`: корневая сцена, обработка входящего URL, главный экран `mainScreen(store:)`, форма `AddExpenseSheetView`. Загрузка и обновление состояния — `loadState()` и `refreshState()`.
+- `OpenQuickExpenseIntent.swift` и `OpenQuickExpensePrefilledIntent.swift` → `QuickExpenseRouter.swift`: открытие пустой или предзаполненной формы с учётом готовности UI. Отдельный сценарий записи — `SaveQuickExpenseIntent.swift`.
+- `LocalNotificationCoordinator.swift` — локальные уведомления. Открытие по уведомлению: `AppDelegate.swift` → `NotificationEventRouter.swift` → `ContentView.swift`.
+
+## Расходы и хранение
+
+- `AmountParsing.swift` — разбор суммы. `Expense.swift` — запись расхода. `ExpenseStore.swift` содержит `ExpenseFormModel` и `ExpenseStore`: баланс равен начальному остатку минус сумма расходов, денежные значения хранятся в целых копейках.
+- `AppStateStore.swift` — `AppStateSnapshot`, `AppStatePersisting`, `FileAppStateStore`. Основное состояние — `app-state.json` в общем контейнере App Group. Переход из Documents — `AppStateMigration.swift`.
+- Сохранение из формы: `ContentView.swift` → `AddExpensePersistence.persistNewExpense`. Под `withLock` перечитывается состояние с диска, проверяется ID, добавляется расход и записывается новый снимок. При изменении записи учитывай также команды и клавиатуру виджета.
+- Экспорт и восстановление: `Backup.swift`, `BackupImport.swift`; интерфейс — `BackupExportView.swift`, `BackupImportView.swift`. Журнал диагностики хранится отдельно в Documents: `DiagnosticLog.swift`, `DiagnosticLogView.swift`.
+
+## Виджеты и обмен с приложением
+
+- `FinancePOCWidget/FinancePOCWidgetBundle.swift` регистрирует `TestWidget` и `KeypadWidget`. Общий контейнер задаёт `WidgetSharedStorage` в `FinancePOCWidget/WidgetSnapshot.swift`.
+- `FinancePOC/WidgetSnapshotPublisher.swift` публикует отдельный снимок для виджета и запрашивает обновление. Чтение и отображение — `FinancePOCWidget/TestWidgetProvider.swift` и `FinancePOCWidget/TestWidgetView.swift`. Снимок виджета не заменяет основное состояние расходов.
+- Вход по URL: `FinancePOCWidget/WidgetLaunch.swift` → `FinancePOC/MyApp.swift` → `FinancePOC/WidgetLaunchHandling.swift`. Для клавиатуры смотри `FinancePOCWidget/KeypadDraft.swift`, `FinancePOCWidget/KeypadSaveFlow.swift` и `FinancePOC/KeypadHandler.swift`.
+
+## Сборка и проверки
+
+- Проект `FinancePOC.xcodeproj`, общая схема `FinancePOC` в `FinancePOC.xcodeproj/xcshareddata/xcschemes/FinancePOC.xcscheme`. Состав целей, подключение общих файлов, настройки Swift и минимальные версии iOS проверяй в `FinancePOC.xcodeproj/project.xcproj` для нужной цели. Доступный симулятор определяй в текущем окружении.
+- `FinancePOCTests/` — Swift Testing. Примеры: `ExpenseStoreTests.swift` (баланс), `AppStateStoreLockTests.swift` (блокировки), `QuickExpenseRouterTests.swift` (открытие формы), `KeypadSaveFlowTests.swift` (сохранение из виджета).
+- Проверки на симуляторе не заменяют обязательные испытания на iPhone. Для проверки сохранности данных перед обновлением сверяйся с `docs/SAFE_UPDATE.md`.

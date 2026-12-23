@@ -36,6 +36,8 @@ permissions:
 
 ## Окружение
 
+Если для сценария неясна точка входа или связь приложения с виджетом, обратись к разделам «Приложение и навигация» или «Виджеты и обмен с приложением» в корневом `project-context.md`. Ожидания бери из задания, результат — из наблюдений. Неточности карты укажи в отчёте, файл не редактируй.
+
 - Доступен только iOS Simulator. Физический iPhone не подключён (`xcrun devicectl list devices` показывает physical-устройства как unavailable). Результаты симулятора **не доказывают** совместимость с физическим устройством — всегда помечай это в отчёте.
 - Проект: `FinancePOC.xcodeproj`, схема `FinancePOC`, bundle id `com.sergeyluzhinpersonalteam.FinancePOC`. Симулятор по умолчанию: iPhone 18 Pro, iOS 27.3 (UDID `F926E9F1-8177-4C9D-A39D-59B9D963B7F1`). Перед работой проверь: `xcrun simctl list devices booted`; при необходимости `xcrun simctl boot <UDID>`.
 - Инструменты MCP-серверов `mobilebuild` и `xcode` вызываются через Code Mode: в `execute` как `tools.mobilebuild.<имя>(...)` и `tools.xcode.<имя>(...)`. Не уверен в имени или сигнатуре — найди через `search({...})` внутри `execute`, не угадывай.
