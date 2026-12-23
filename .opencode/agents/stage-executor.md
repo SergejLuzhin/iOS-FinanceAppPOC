@@ -1,7 +1,7 @@
 ---
 description: Главный агент, который выполняет один этап через планировщика и тестировщика
 mode: primary
-model: home-server/qwen4-35b-a3b-ud-q4_k_m#xhigh
+model: home-server/qwen4-35b-a3b-ud-q4_k_m#high
 permissions:
   - action: subagent
     resource: "*"
