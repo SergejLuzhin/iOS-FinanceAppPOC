@@ -21,7 +21,6 @@ struct ContentView: View {
     @State private var notificationCoordinator: LocalNotificationCoordinator?
     @State private var isNotificationScheduling = false
     @State private var widgetSnapshotResultText: String?
-    @State private var isProtectionEnableRequested = false
     private let persisting: any AppStatePersisting = FileAppStateStore(
         directoryURL: WidgetSharedStorage.containerURL()
     )
@@ -635,8 +634,12 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Button("Включить защиту формы…") {
-                        isProtectionEnableRequested = true
+                    NavigationLink {
+                        EnableExpenseProtectionView(router: quickExpenseRouter)
+                    } label: {
+                        Text("Включить защиту формы…")
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .font(.footnote)
                 }
@@ -671,17 +674,33 @@ struct ContentView: View {
             }
         }
         .padding()
-        .alert(
-            "Включить защиту формы?",
-            isPresented: $isProtectionEnableRequested
-        ) {
-            Button("Включить") {
-                quickExpenseRouter.enableProtection()
+    }
+}
+
+private struct EnableExpenseProtectionView: View {
+    let router: QuickExpenseRouter
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            Section {
+                Text("Для открытия формы быстрого расхода потребуется подтверждение биометрией или кодом устройства. Убедитесь, что настроен Face ID или код устройства.")
+                Text("Защита действует только на форму. Баланс, журнал и другие способы записи расходов останутся доступны.")
             }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Форма быстрого расхода будет открываться только после подтверждения биометрией или кодом устройства. Защита ограничена формой приложения: баланс, журнал и остальные способы записи не скрываются. Нужен настроенный Face ID или код устройства.")
+            Section {
+                Button("Включить") {
+                    router.enableProtection()
+                    if router.isProtectionEnabled {
+                        dismiss()
+                    }
+                }
+                Button("Отмена", role: .cancel) {
+                    dismiss()
+                }
+            }
         }
+        .navigationTitle("Включить защиту формы?")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
