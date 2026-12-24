@@ -8,6 +8,7 @@ struct AppStateSnapshot: Codable, Equatable, Sendable {
     var controlLabel: String
     var initialBalanceMinor: Int
     var expenses: [Expense]
+    var testEvent: TestExpenseEvent? = nil
 
     init(
         version: Int = currentVersion,
@@ -19,6 +20,35 @@ struct AppStateSnapshot: Codable, Equatable, Sendable {
         self.controlLabel = controlLabel
         self.initialBalanceMinor = initialBalanceMinor
         self.expenses = expenses
+    }
+
+    var hasConsistentTestEvent: Bool {
+        guard let event = testEvent else { return true }
+        guard event.amountMinor > 0 else { return false }
+        let matching = expenses.filter { $0.id == event.id }
+        guard let processedAt = event.processedAt else {
+            return matching.isEmpty
+        }
+        guard processedAt >= event.dueAt else { return false }
+        guard matching.count == 1,
+              let expense = matching.first,
+              expense.amountMinor == event.amountMinor,
+              expense.createdAt == event.dueAt else { return false }
+        return true
+    }
+}
+
+struct TestExpenseEvent: Codable, Equatable, Sendable {
+    let id: UUID
+    let dueAt: Date
+    let amountMinor: Int
+    var processedAt: Date?
+
+    init(id: UUID, dueAt: Date, amountMinor: Int, processedAt: Date?) {
+        self.id = id
+        self.dueAt = dueAt
+        self.amountMinor = amountMinor
+        self.processedAt = processedAt
     }
 }
 
@@ -76,6 +106,9 @@ final class FileAppStateStore: AppStatePersisting {
             guard snapshot.version == AppStateSnapshot.currentVersion else {
                 return .failedRead(AppStateStoreError.unknownVersion(snapshot.version))
             }
+            guard snapshot.hasConsistentTestEvent else {
+                return .failedRead(AppStateStoreError.invalidData)
+            }
             return .snapshot(snapshot)
         } catch {
             return .failedRead(error)
@@ -83,6 +116,9 @@ final class FileAppStateStore: AppStatePersisting {
     }
 
     func saveSnapshot(_ snapshot: AppStateSnapshot) throws {
+        guard snapshot.hasConsistentTestEvent else {
+            throw AppStateStoreError.invalidData
+        }
         guard let directoryURL else {
             throw AppStateStoreError.missingDirectory
         }

@@ -13,15 +13,16 @@ FinancePOC — прототип учёта личных финансов на Sw
 
 В этом и следующем разделах файлы без каталога находятся в `FinancePOC/`.
 
-- `MyApp.swift` → `ContentView.swift`: корневая сцена, обработка входящего URL, главный экран `mainScreen(store:)`, окно формы `QuickExpenseSheetView`: до допуска — тестовый экран `ExpenseAuthenticationView`, после — `AddExpenseSheetView`. Загрузка и обновление состояния — `loadState()` и `refreshState()`.
+- `MyApp.swift` → `ContentView.swift`: корневая сцена, обработка входящего URL, главный экран `mainScreen(store:)`, окно формы `QuickExpenseSheetView`: до допуска — тестовый экран `ExpenseAuthenticationView`, после — `AddExpenseSheetView`. Загрузка и обновление состояния — `loadState()` и `refreshState()`: после успешной загрузки и на каждой активации выполняется проверка пропущенного события (`MissedEventProcessor.run`). Вход «Тестовое событие» — в панели навигации, открывает `TestEventSheetView` (назначение и сведения о событии).
 - `OpenQuickExpenseIntent.swift` и `OpenQuickExpensePrefilledIntent.swift` → `QuickExpenseRouter.swift`: открытие пустой или предзаполненной формы с учётом готовности UI; состояние защиты тестовой формы (LocalAuthentication), попытки и диагностика — там же. Типы аутентификации и системный контекст — `ExpenseAuthentication.swift`. Отдельный сценарий записи — `SaveQuickExpenseIntent.swift`.
 - `LocalNotificationCoordinator.swift` — локальные уведомления. Открытие по уведомлению: `AppDelegate.swift` → `NotificationEventRouter.swift` → `ContentView.swift`.
 
 ## Расходы и хранение
 
 - `AmountParsing.swift` — разбор суммы. `Expense.swift` — запись расхода. `ExpenseStore.swift` содержит `ExpenseFormModel` и `ExpenseStore`: баланс равен начальному остатку минус сумма расходов, денежные значения хранятся в целых копейках.
-- `AppStateStore.swift` — `AppStateSnapshot`, `AppStatePersisting`, `FileAppStateStore`. Основное состояние — `app-state.json` в общем контейнере App Group. Переход из Documents — `AppStateMigration.swift`.
+- `AppStateStore.swift` — `AppStateSnapshot`, `TestExpenseEvent` (необязательное тестовое событие: постоянный ID, срок, сумма, отметка обработки), `AppStatePersisting`, `FileAppStateStore`; согласованность снимка (включая тестовое событие) проверяется при чтении и записи. Основное состояние — `app-state.json` в общем контейнере App Group. Переход из Documents — `AppStateMigration.swift`.
 - Сохранение из формы: `ContentView.swift` → `AddExpensePersistence.persistNewExpense`. Под `withLock` перечитывается состояние с диска, проверяется ID, добавляется расход и записывается новый снимок. При изменении записи учитывай также команды и клавиатуру виджета.
+- `MissedEventProcessor.swift` — обработка тестового события (только цель приложения): назначение одного условного списания (постоянный ID, 12,34 ₽, срок +3 минуты) и догоняющая обработка после срока при запуске и активации; расход и отметка обработки записываются в один снимок под тем же lock.
 - Экспорт и восстановление: `Backup.swift`, `BackupImport.swift`; интерфейс — `BackupExportView.swift`, `BackupImportView.swift`. Журнал диагностики хранится отдельно в Documents: `DiagnosticLog.swift`, `DiagnosticLogView.swift`.
 
 ## Виджеты и обмен с приложением
@@ -33,5 +34,5 @@ FinancePOC — прототип учёта личных финансов на Sw
 ## Сборка и проверки
 
 - Проект `FinancePOC.xcodeproj`, общая схема `FinancePOC` в `FinancePOC.xcodeproj/xcshareddata/xcschemes/FinancePOC.xcscheme`. Состав целей, подключение общих файлов, настройки Swift и минимальные версии iOS проверяй в `FinancePOC.xcodeproj/project.xcproj` для нужной цели. Доступный симулятор определяй в текущем окружении.
-- `FinancePOCTests/` — Swift Testing. Примеры: `ExpenseStoreTests.swift` (баланс), `AppStateStoreLockTests.swift` (блокировки), `QuickExpenseRouterTests.swift` (открытие формы), `QuickExpenseAuthenticationTests.swift` (защита формы), `KeypadSaveFlowTests.swift` (сохранение из виджета).
+- `FinancePOCTests/` — Swift Testing. Примеры: `ExpenseStoreTests.swift` (баланс), `AppStateStoreLockTests.swift` (блокировки), `QuickExpenseRouterTests.swift` (открытие формы), `QuickExpenseAuthenticationTests.swift` (защита формы), `KeypadSaveFlowTests.swift` (сохранение из виджета), `MissedEventTests.swift` (тестовое событие).
 - Проверки на симуляторе не заменяют обязательные испытания на iPhone. Для проверки сохранности данных перед обновлением сверяйся с `docs/SAFE_UPDATE.md`.

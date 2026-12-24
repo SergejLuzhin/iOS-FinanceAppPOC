@@ -4,6 +4,7 @@ struct ExpenseStore {
     let controlLabel: String
     let initialBalanceMinor: Int
     private(set) var expenses: [Expense] = []
+    let testEvent: TestExpenseEvent?
 
     init(
         controlLabel: String = UUID().uuidString,
@@ -11,20 +12,24 @@ struct ExpenseStore {
     ) {
         self.controlLabel = controlLabel
         self.initialBalanceMinor = initialBalanceMinor
+        testEvent = nil
     }
 
     init(snapshot: AppStateSnapshot) {
         controlLabel = snapshot.controlLabel
         initialBalanceMinor = snapshot.initialBalanceMinor
         expenses = snapshot.expenses
+        testEvent = snapshot.testEvent
     }
 
     func appStateSnapshot() -> AppStateSnapshot {
-        AppStateSnapshot(
+        var snapshot = AppStateSnapshot(
             controlLabel: controlLabel,
             initialBalanceMinor: initialBalanceMinor,
             expenses: expenses
         )
+        snapshot.testEvent = testEvent
+        return snapshot
     }
 
     var balanceMinor: Int {

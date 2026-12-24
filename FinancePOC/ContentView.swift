@@ -17,6 +17,8 @@ struct ContentView: View {
     @State private var importSummary: BackupImportSummary?
     @State private var restoreSuccessText: String?
     @State private var restoreErrorText: String?
+    @State private var isTestEventPresented = false
+    @State private var missedEventErrorText: String?
     @State private var notificationRouter = NotificationEventRouter.shared
     @State private var notificationCoordinator: LocalNotificationCoordinator?
     @State private var isNotificationScheduling = false
@@ -45,6 +47,13 @@ struct ContentView: View {
         formatter.numberStyle = .decimal
         formatter.minimumFractionDigits = 2
         formatter.maximumFractionDigits = 2
+        return formatter
+    }()
+
+    private static let testEventDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateFormat = "dd.MM.yyyy HH:mm:ss"
         return formatter
     }()
 
@@ -234,6 +243,9 @@ struct ContentView: View {
                 )
             }
         }
+        if store != nil {
+            runMissedEventCheck(sourceText: "запуск")
+        }
         quickExpenseRouter.setUIReady(store != nil)
         notificationRouter.setUIReady(store != nil)
         if notificationCoordinator == nil {
@@ -249,11 +261,62 @@ struct ContentView: View {
     private func refreshState() {
         guard store != nil else { return }
         loadDiagnosticEntries()
-        switch persisting.loadSnapshot() {
-        case .snapshot(let snapshot):
+        runMissedEventCheck(sourceText: "активация")
+    }
+
+    private func runMissedEventCheck(sourceText: String) {
+        do {
+            let snapshot = try MissedEventProcessor.run(
+                .check,
+                now: Date(),
+                persisting: persisting
+            ) { committed in
+                guard let event = committed.testEvent else { return }
+                appendDiagnostic(
+                    event: TestEventDiagnostic.processed,
+                    experimentId: event.id.uuidString,
+                    availability: "событие обработано",
+                    resultText: "срок \(Self.testEventDateFormatter.string(from: event.dueAt)), сумма \(amountText(fromMinor: event.amountMinor)), источник \(sourceText), обработка \(Self.testEventDateFormatter.string(from: event.processedAt ?? Date()))"
+                )
+                publishWidgetSnapshot(
+                    balanceMinor: ExpenseStore(snapshot: committed).balanceMinor,
+                    sourceText: "тестовое событие"
+                )
+            }
             store = ExpenseStore(snapshot: snapshot)
-        case .empty, .failedRead:
-            break
+        } catch {
+            missedEventErrorText = "Не удалось проверить тестовое событие"
+            appendDiagnostic(
+                event: TestEventDiagnostic.failed,
+                availability: "проверка не выполнена",
+                resultText: "источник \(sourceText): \(String(describing: error))"
+            )
+        }
+    }
+
+    private func scheduleTestEvent() {
+        do {
+            let snapshot = try MissedEventProcessor.run(
+                .schedule,
+                now: Date(),
+                persisting: persisting
+            ) { committed in
+                guard let event = committed.testEvent else { return }
+                appendDiagnostic(
+                    event: TestEventDiagnostic.scheduled,
+                    experimentId: event.id.uuidString,
+                    availability: "событие запланировано",
+                    resultText: "срок \(Self.testEventDateFormatter.string(from: event.dueAt)), сумма \(amountText(fromMinor: event.amountMinor)), источник назначение"
+                )
+            }
+            store = ExpenseStore(snapshot: snapshot)
+        } catch {
+            missedEventErrorText = "Не удалось запланировать тестовое событие"
+            appendDiagnostic(
+                event: TestEventDiagnostic.failed,
+                availability: "назначение не выполнено",
+                resultText: "источник назначение: \(String(describing: error))"
+            )
         }
     }
 
@@ -352,6 +415,12 @@ struct ContentView: View {
                     }
                     .disabled(store == nil)
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Тестовое событие") {
+                        isTestEventPresented = true
+                    }
+                    .disabled(store == nil)
+                }
             }
             .sheet(isPresented: quickExpenseRouter.isFormPresentedBinding()) {
                 if let store {
@@ -382,6 +451,16 @@ struct ContentView: View {
                     entries: diagnosticEntries,
                     loadFailed: diagnosticLoadFailed
                 )
+            }
+            .sheet(isPresented: $isTestEventPresented) {
+                if let store {
+                    TestEventSheetView(
+                        store: store,
+                        onSchedule: {
+                            scheduleTestEvent()
+                        }
+                    )
+                }
             }
             .alert(
                 "Не удалось сохранить данные",
@@ -495,6 +574,17 @@ struct ContentView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(restoreErrorText ?? "")
+            }
+            .alert(
+                "Тестовое событие",
+                isPresented: .init(
+                    get: { missedEventErrorText != nil },
+                    set: { if !$0 { missedEventErrorText = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(missedEventErrorText ?? "")
             }
         }
         .task {
@@ -675,6 +765,89 @@ struct ContentView: View {
         }
         .padding()
     }
+}
+
+private enum TestEventDiagnostic {
+    static let scheduled = "test_event_scheduled"
+    static let processed = "test_event_processed"
+    static let failed = "test_event_failed"
+}
+
+private struct TestEventSheetView: View {
+    let store: ExpenseStore
+    let onSchedule: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Событие") {
+                    if let event = store.testEvent {
+                        LabeledContent("Статус") {
+                            Text(event.processedAt == nil ? "Ожидание" : "Обработано")
+                        }
+                        LabeledContent("ID") {
+                            Text(event.id.uuidString)
+                                .font(.caption)
+                                .monospaced()
+                                .textSelection(.enabled)
+                        }
+                        LabeledContent("Сумма") {
+                            Text(amountText(fromMinor: event.amountMinor))
+                        }
+                        LabeledContent("Срок") {
+                            Text(dateText(from: event.dueAt))
+                        }
+                        if let processedAt = event.processedAt {
+                            LabeledContent("Обработано") {
+                                Text(dateText(from: processedAt))
+                            }
+                        }
+                        Button("Запланировать через 3 минуты", action: onSchedule)
+                            .disabled(true)
+                    } else {
+                        Text("Событие не назначено")
+                            .foregroundStyle(.secondary)
+                        Button("Запланировать через 3 минуты", action: onSchedule)
+                    }
+                }
+            }
+            .navigationTitle("Тестовое событие")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private func amountText(fromMinor minor: Int) -> String {
+        let rubles = Decimal(minor) / 100
+        let amount = Self.amountFormatter.string(from: NSDecimalNumber(decimal: rubles)) ?? "\(minor)"
+        return "\(amount) ₽"
+    }
+
+    private func dateText(from date: Date) -> String {
+        Self.dateFormatter.string(from: date)
+    }
+
+    private static let amountFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        return formatter
+    }()
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateFormat = "dd.MM.yyyy HH:mm:ss"
+        return formatter
+    }()
 }
 
 private struct EnableExpenseProtectionView: View {

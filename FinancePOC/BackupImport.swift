@@ -75,6 +75,9 @@ final class BackupFileReader: BackupReading {
                 throw BackupImportError.duplicateExpenseID(expense.id)
             }
         }
+        guard file.snapshot.hasConsistentTestEvent else {
+            throw BackupImportError.invalidData
+        }
         return file
     }
 
