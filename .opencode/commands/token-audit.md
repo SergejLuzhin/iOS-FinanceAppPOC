@@ -1,5 +1,5 @@
 ---
-description: Расход токенов агентов по этапу FinancePOC (по умолчанию из state.md)
+description: Токены агентов, прогоны тестировщика и сжатия контекста по этапу FinancePOC
 agent: general
 model: home-server/qwen4-35b-a3b-ud-q4_k_m#low
 subagent: true
