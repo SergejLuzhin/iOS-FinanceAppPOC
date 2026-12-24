@@ -51,7 +51,7 @@ permissions:
 ## Запуск, установка, сборка
 
 - В `/execute-stage` только ты управляешь выделенным UI-симулятором. От `stage-tester` получи актуальный `.app`: `xcrun simctl install <UDID> <путь-к-.app>`, затем `xcrun simctl launch <UDID> <bundle-id>`. Если сценарий требует замеров до установки, сначала зафиксируй их. При подтверждённой установленной версии без необходимости установки запускай её напрямую. Не выполняй сборку, автотесты и проверку подписи. Если нет актуального артефакта или подтверждения версии, верни `BLOCKED` тестировщику.
-- При самостоятельном запуске для новой сборки используй `tools.mobilebuild.build_run_sim({})` с проверенными defaults либо `xcodebuild -project ... -scheme ... -destination 'platform=iOS Simulator,id=<UDID>' -derivedDataPath <temp-вне-репозитория> build` с последующей установкой и запуском.
+- При самостоятельном запуске для новой сборки используй `tools.mobilebuild.build_run_sim({})` с проверенными defaults либо `python3 scripts/ios.py build --sim <UDID>` с последующей установкой и запуском.
 - Приложение уже установлено — `tools.mobilebuild.launch_app_sim({})`; останов — `tools.mobilebuild.stop_app_sim` или `xcrun simctl terminate <UDID> <bundle-id>`.
 - До начала записи фиксируй baseline: `xcrun simctl listapps <UDID>` (пути контейнеров), содержимое `<app-group>/app-state.json` (баланс, расходы, контрольная метка), `<data-контейнер>/Documents/diagnostics-log.json`, `<app-group>/widget-snapshot.json`. Пути контейнеров бери из `listapps`, не хардкодь UUID.
 - Симулятор выключай только если сам его включал; приложение по завершении сценария останови.
