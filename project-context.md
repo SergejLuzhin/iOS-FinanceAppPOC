@@ -13,8 +13,8 @@ FinancePOC — прототип учёта личных финансов на Sw
 
 В этом и следующем разделах файлы без каталога находятся в `FinancePOC/`.
 
-- `MyApp.swift` → `ContentView.swift`: корневая сцена, обработка входящего URL, главный экран `mainScreen(store:)`, форма `AddExpenseSheetView`. Загрузка и обновление состояния — `loadState()` и `refreshState()`.
-- `OpenQuickExpenseIntent.swift` и `OpenQuickExpensePrefilledIntent.swift` → `QuickExpenseRouter.swift`: открытие пустой или предзаполненной формы с учётом готовности UI. Отдельный сценарий записи — `SaveQuickExpenseIntent.swift`.
+- `MyApp.swift` → `ContentView.swift`: корневая сцена, обработка входящего URL, главный экран `mainScreen(store:)`, окно формы `QuickExpenseSheetView`: до допуска — тестовый экран `ExpenseAuthenticationView`, после — `AddExpenseSheetView`. Загрузка и обновление состояния — `loadState()` и `refreshState()`.
+- `OpenQuickExpenseIntent.swift` и `OpenQuickExpensePrefilledIntent.swift` → `QuickExpenseRouter.swift`: открытие пустой или предзаполненной формы с учётом готовности UI; состояние защиты тестовой формы (LocalAuthentication), попытки и диагностика — там же. Типы аутентификации и системный контекст — `ExpenseAuthentication.swift`. Отдельный сценарий записи — `SaveQuickExpenseIntent.swift`.
 - `LocalNotificationCoordinator.swift` — локальные уведомления. Открытие по уведомлению: `AppDelegate.swift` → `NotificationEventRouter.swift` → `ContentView.swift`.
 
 ## Расходы и хранение
@@ -33,5 +33,5 @@ FinancePOC — прототип учёта личных финансов на Sw
 ## Сборка и проверки
 
 - Проект `FinancePOC.xcodeproj`, общая схема `FinancePOC` в `FinancePOC.xcodeproj/xcshareddata/xcschemes/FinancePOC.xcscheme`. Состав целей, подключение общих файлов, настройки Swift и минимальные версии iOS проверяй в `FinancePOC.xcodeproj/project.xcproj` для нужной цели. Доступный симулятор определяй в текущем окружении.
-- `FinancePOCTests/` — Swift Testing. Примеры: `ExpenseStoreTests.swift` (баланс), `AppStateStoreLockTests.swift` (блокировки), `QuickExpenseRouterTests.swift` (открытие формы), `KeypadSaveFlowTests.swift` (сохранение из виджета).
+- `FinancePOCTests/` — Swift Testing. Примеры: `ExpenseStoreTests.swift` (баланс), `AppStateStoreLockTests.swift` (блокировки), `QuickExpenseRouterTests.swift` (открытие формы), `QuickExpenseAuthenticationTests.swift` (защита формы), `KeypadSaveFlowTests.swift` (сохранение из виджета).
 - Проверки на симуляторе не заменяют обязательные испытания на iPhone. Для проверки сохранности данных перед обновлением сверяйся с `docs/SAFE_UPDATE.md`.

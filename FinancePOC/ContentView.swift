@@ -21,6 +21,7 @@ struct ContentView: View {
     @State private var notificationCoordinator: LocalNotificationCoordinator?
     @State private var isNotificationScheduling = false
     @State private var widgetSnapshotResultText: String?
+    @State private var isProtectionEnableRequested = false
     private let persisting: any AppStatePersisting = FileAppStateStore(
         directoryURL: WidgetSharedStorage.containerURL()
     )
@@ -355,9 +356,10 @@ struct ContentView: View {
             }
             .sheet(isPresented: quickExpenseRouter.isFormPresentedBinding()) {
                 if let store {
-                    AddExpenseSheetView(
+                    QuickExpenseSheetView(
                         store: Binding(get: { store }, set: { self.store = $0 }),
                         persisting: persisting,
+                        router: quickExpenseRouter,
                         onSaveError: { saveErrorText = $0 },
                         logDiagnostic: { event, availability, resultText in
                             appendDiagnostic(
@@ -497,6 +499,7 @@ struct ContentView: View {
             }
         }
         .task {
+            quickExpenseRouter.setScenePhase(scenePhase)
             loadState()
             do {
                 try KeypadHandler.live().prepare()
@@ -506,6 +509,7 @@ struct ContentView: View {
             WidgetCenterTimelineReloader().reloadTimelines(ofKind: WidgetKind.keypad)
         }
         .onChange(of: scenePhase) { _, phase in
+            quickExpenseRouter.setScenePhase(phase)
             guard phase == .active else { return }
             refreshState()
         }
@@ -626,6 +630,16 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
+                if quickExpenseRouter.isProtectionEnabled {
+                    Text("Защита формы включена")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Button("Включить защиту формы…") {
+                        isProtectionEnableRequested = true
+                    }
+                    .font(.footnote)
+                }
                 Text("Сборка: \(BuildInfo.versionText)")
                     .font(.caption)
                     .monospaced()
@@ -657,6 +671,17 @@ struct ContentView: View {
             }
         }
         .padding()
+        .alert(
+            "Включить защиту формы?",
+            isPresented: $isProtectionEnableRequested
+        ) {
+            Button("Включить") {
+                quickExpenseRouter.enableProtection()
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Форма быстрого расхода будет открываться только после подтверждения биометрией или кодом устройства. Защита ограничена формой приложения: баланс, журнал и остальные способы записи не скрываются. Нужен настроенный Face ID или код устройства.")
+        }
     }
 }
 
@@ -716,19 +741,20 @@ enum AddExpensePersistence {
     }
 }
 
-struct AddExpenseSheetView: View {
+struct QuickExpenseSheetView: View {
     @Binding var store: ExpenseStore
     let persisting: any AppStatePersisting
+    let router: QuickExpenseRouter
     var onSaveError: ((String) -> Void)?
     var logDiagnostic: ((String, String?, String?) -> Void)?
     var onExpensePersisted: ((Int) -> Void)?
-    @Environment(\.dismiss) private var dismiss
-    @State private var formModel: ExpenseFormModel
     @State private var titleText: String
+    @State private var formModel: ExpenseFormModel
 
     init(
         store: Binding<ExpenseStore>,
         persisting: any AppStatePersisting,
+        router: QuickExpenseRouter,
         onSaveError: ((String) -> Void)? = nil,
         logDiagnostic: ((String, String?, String?) -> Void)? = nil,
         onExpensePersisted: ((Int) -> Void)? = nil,
@@ -736,12 +762,62 @@ struct AddExpenseSheetView: View {
     ) {
         _store = store
         self.persisting = persisting
+        self.router = router
         self.onSaveError = onSaveError
         self.logDiagnostic = logDiagnostic
         self.onExpensePersisted = onExpensePersisted
         _titleText = State(initialValue: prefill?.title ?? "")
-        let amountText = prefill.flatMap { AmountParsing.amountText(fromMinor: $0.amountMinor) } ?? ""
-        _formModel = State(initialValue: ExpenseFormModel(amountText: amountText))
+        _formModel = State(initialValue: ExpenseFormModel(amountText: prefill.flatMap { AmountParsing.amountText(fromMinor: $0.amountMinor) } ?? ""))
+    }
+
+    var body: some View {
+        if router.canAccessForm {
+            AddExpenseSheetView(
+                store: $store,
+                titleText: $titleText,
+                formModel: $formModel,
+                persisting: persisting,
+                router: router,
+                onSaveError: onSaveError,
+                logDiagnostic: logDiagnostic,
+                onExpensePersisted: onExpensePersisted
+            )
+        } else {
+            ExpenseAuthenticationView(router: router)
+        }
+    }
+}
+
+struct AddExpenseSheetView: View {
+    @Binding var store: ExpenseStore
+    @Binding var titleText: String
+    @Binding var formModel: ExpenseFormModel
+    let persisting: any AppStatePersisting
+    let router: QuickExpenseRouter
+    var onSaveError: ((String) -> Void)?
+    var logDiagnostic: ((String, String?, String?) -> Void)?
+    var onExpensePersisted: ((Int) -> Void)?
+    @Environment(\.dismiss) private var dismiss
+    @State private var isDisableProtectionRequested = false
+
+    init(
+        store: Binding<ExpenseStore>,
+        titleText: Binding<String>,
+        formModel: Binding<ExpenseFormModel>,
+        persisting: any AppStatePersisting,
+        router: QuickExpenseRouter,
+        onSaveError: ((String) -> Void)? = nil,
+        logDiagnostic: ((String, String?, String?) -> Void)? = nil,
+        onExpensePersisted: ((Int) -> Void)? = nil
+    ) {
+        _store = store
+        _titleText = titleText
+        _formModel = formModel
+        self.persisting = persisting
+        self.router = router
+        self.onSaveError = onSaveError
+        self.logDiagnostic = logDiagnostic
+        self.onExpensePersisted = onExpensePersisted
     }
 
     var body: some View {
@@ -755,6 +831,14 @@ struct AddExpenseSheetView: View {
                     TextField("Сумма", text: $formModel.amountText)
                         .keyboardType(.decimalPad)
                 }
+
+                if router.isProtectionEnabled {
+                    Section {
+                        Button("Выключить защиту формы", role: .destructive) {
+                            isDisableProtectionRequested = true
+                        }
+                    }
+                }
             }
             .navigationTitle("Новый расход")
             .toolbar {
@@ -765,6 +849,7 @@ struct AddExpenseSheetView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Сохранить") {
+                        guard !router.isProtectionEnabled || router.canAccessForm else { return }
                         var updatedStore = store
                         guard let expense = formModel.save(into: &updatedStore) else { return }
                         do {
@@ -794,6 +879,17 @@ struct AddExpenseSheetView: View {
                     }
                     .disabled(!formModel.canSave)
                 }
+            }
+            .alert(
+                "Выключить защиту формы?",
+                isPresented: $isDisableProtectionRequested
+            ) {
+                Button("Выключить и закрыть", role: .destructive) {
+                    router.disableProtectionAndClose()
+                }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Защита будет выключена, а форма закроется без сохранения введённых данных.")
             }
         }
     }
