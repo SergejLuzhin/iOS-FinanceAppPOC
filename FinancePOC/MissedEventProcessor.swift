@@ -5,6 +5,7 @@ enum MissedEventProcessor {
     enum Action {
         case schedule
         case check
+        case scheduleNext(id: UUID)
     }
 
     private static let eventID = UUID(uuidString: "00000000-0000-4000-8000-000000000021")!
@@ -31,6 +32,8 @@ enum MissedEventProcessor {
                 switch action {
                 case .schedule:
                     return try schedule(current, stamp: stamp, persisting: persisting)
+                case .scheduleNext(let id):
+                    return try scheduleNext(current, id: id, stamp: stamp, persisting: persisting)
                 case .check:
                     return try check(current, stamp: stamp, now: now, persisting: persisting)
                 }
@@ -56,6 +59,29 @@ enum MissedEventProcessor {
         var updated = current
         updated.testEvent = TestExpenseEvent(
             id: eventID,
+            dueAt: stamp.addingTimeInterval(deadlineInterval),
+            amountMinor: eventAmountMinor,
+            processedAt: nil
+        )
+        try persisting.saveSnapshot(updated)
+        return (updated, true)
+    }
+
+    private static func scheduleNext(
+        _ current: AppStateSnapshot,
+        id: UUID,
+        stamp: Date,
+        persisting: any AppStatePersisting
+    ) throws -> (snapshot: AppStateSnapshot, didChange: Bool) {
+        if let event = current.testEvent, event.processedAt == nil {
+            return (current, false)
+        }
+        guard !current.expenses.contains(where: { $0.id == id }) else {
+            throw AppStateStoreError.invalidData
+        }
+        var updated = current
+        updated.testEvent = TestExpenseEvent(
+            id: id,
             dueAt: stamp.addingTimeInterval(deadlineInterval),
             amountMinor: eventAmountMinor,
             processedAt: nil

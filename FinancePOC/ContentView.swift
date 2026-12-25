@@ -39,6 +39,9 @@ struct ContentView: View {
         timelineReloading: WidgetCenterTimelineReloader()
     )
     private let launchSource: DiagnosticLaunchSource = DiagnosticLaunchSourceDetector.detect()
+    private let backgroundCoordinator = AppDelegate.makeMissedEventCoordinator(
+        publishSource: DiagnosticLaunchSourceDetector.detect()
+    )
     @Environment(\.scenePhase) private var scenePhase
 
     private static let rubleFormatter: NumberFormatter = {
@@ -47,13 +50,6 @@ struct ContentView: View {
         formatter.numberStyle = .decimal
         formatter.minimumFractionDigits = 2
         formatter.maximumFractionDigits = 2
-        return formatter
-    }()
-
-    private static let testEventDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.dateFormat = "dd.MM.yyyy HH:mm:ss"
         return formatter
     }()
 
@@ -243,7 +239,7 @@ struct ContentView: View {
                 )
             }
         }
-        if store != nil {
+        if store != nil, scenePhase == .active {
             runMissedEventCheck(sourceText: "запуск")
         }
         quickExpenseRouter.setUIReady(store != nil)
@@ -266,58 +262,26 @@ struct ContentView: View {
 
     private func runMissedEventCheck(sourceText: String) {
         do {
-            let snapshot = try MissedEventProcessor.run(
-                .check,
+            let snapshot = try backgroundCoordinator.checkForeground(
                 now: Date(),
-                persisting: persisting
-            ) { committed in
-                guard let event = committed.testEvent else { return }
-                appendDiagnostic(
-                    event: TestEventDiagnostic.processed,
-                    experimentId: event.id.uuidString,
-                    availability: "событие обработано",
-                    resultText: "срок \(Self.testEventDateFormatter.string(from: event.dueAt)), сумма \(amountText(fromMinor: event.amountMinor)), источник \(sourceText), обработка \(Self.testEventDateFormatter.string(from: event.processedAt ?? Date()))"
-                )
-                publishWidgetSnapshot(
-                    balanceMinor: ExpenseStore(snapshot: committed).balanceMinor,
-                    sourceText: "тестовое событие"
-                )
-            }
+                sourceText: sourceText
+            )
             store = ExpenseStore(snapshot: snapshot)
         } catch {
             missedEventErrorText = "Не удалось проверить тестовое событие"
-            appendDiagnostic(
-                event: TestEventDiagnostic.failed,
-                availability: "проверка не выполнена",
-                resultText: "источник \(sourceText): \(String(describing: error))"
-            )
         }
+        loadDiagnosticEntries()
     }
 
     private func scheduleTestEvent() {
+        let id = UUID()
         do {
-            let snapshot = try MissedEventProcessor.run(
-                .schedule,
-                now: Date(),
-                persisting: persisting
-            ) { committed in
-                guard let event = committed.testEvent else { return }
-                appendDiagnostic(
-                    event: TestEventDiagnostic.scheduled,
-                    experimentId: event.id.uuidString,
-                    availability: "событие запланировано",
-                    resultText: "срок \(Self.testEventDateFormatter.string(from: event.dueAt)), сумма \(amountText(fromMinor: event.amountMinor)), источник назначение"
-                )
-            }
+            let snapshot = try backgroundCoordinator.schedule(id: id, now: Date())
             store = ExpenseStore(snapshot: snapshot)
         } catch {
             missedEventErrorText = "Не удалось запланировать тестовое событие"
-            appendDiagnostic(
-                event: TestEventDiagnostic.failed,
-                availability: "назначение не выполнено",
-                resultText: "источник назначение: \(String(describing: error))"
-            )
         }
+        loadDiagnosticEntries()
     }
 
     private func publishWidgetSnapshot(balanceMinor: Int, sourceText: String) {
@@ -767,10 +731,15 @@ struct ContentView: View {
     }
 }
 
-private enum TestEventDiagnostic {
+enum TestEventDiagnostic {
     static let scheduled = "test_event_scheduled"
+    static let requestSubmitted = "bg_request_submitted"
+    static let requestFailed = "bg_request_failed"
+    static let taskStarted = "bg_task_started"
+    static let taskFinished = "bg_task_finished"
     static let processed = "test_event_processed"
     static let failed = "test_event_failed"
+    static let foregroundCheck = "test_event_foreground_check"
 }
 
 private struct TestEventSheetView: View {
@@ -804,7 +773,7 @@ private struct TestEventSheetView: View {
                             }
                         }
                         Button("Запланировать через 3 минуты", action: onSchedule)
-                            .disabled(true)
+                            .disabled(event.processedAt == nil)
                     } else {
                         Text("Событие не назначено")
                             .foregroundStyle(.secondary)
