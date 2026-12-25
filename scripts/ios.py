@@ -1,6 +1,8 @@
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
+import plistlib
 import re
 import subprocess
 import sys
@@ -137,6 +139,83 @@ def xcode(args, folder, lines):
     return code
 
 
+def inspect_product(product, expected_id, keys, folder, lines, issues):
+    name = product.name
+    with (product / "Info.plist").open("rb") as stream:
+        info = plistlib.load(stream)
+    version = (info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"))
+    lines.append(f"{name}: {info.get('CFBundleIdentifier')} версия={version[0]} сборка={version[1]}")
+    if info.get("CFBundleIdentifier") != expected_id or info.get("DTPlatformName") != "iphoneos":
+        issues.append(f"{name}: неверный идентификатор или платформа")
+    if not all(isinstance(value, str) and value for value in version):
+        issues.append(f"{name}: неполная версия")
+    for key in keys:
+        if key not in info:
+            issues.append(f"{name}: отсутствует {key}")
+        else:
+            lines.append(f"{name} {key}={str(info[key])[:180]}")
+    log = folder / f"{name}.codesign.log"
+    if capture(["codesign", "--verify", "--strict", "--verbose=2", str(product)], log):
+        issues.append(f"{name}: подпись не подтверждена, см. {log.name}")
+    else:
+        lines.append(f"{name}: подпись проверена")
+    profile = folder / f"{name}.profile.plist"
+    if capture(["security", "cms", "-D", "-i", str(product / "embedded.mobileprovision")],
+               profile, separate=True):
+        issues.append(f"{name}: профиль недоступен, см. {profile.with_suffix('.stderr').name}")
+    else:
+        data = plistlib.loads(profile.read_bytes())
+        expiry = data.get("ExpirationDate")
+        if not isinstance(expiry, datetime):
+            issues.append(f"{name}: нет срока профиля")
+        else:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+            lines.append(f"{name}: профиль до {expiry.isoformat()}")
+            if expiry <= datetime.now(timezone.utc):
+                issues.append(f"{name}: профиль истёк")
+    return version
+
+
+def inspect_installed(device, bundle_id, version, folder, lines, issues):
+    path = folder / "installed.json"
+    command = ["xcrun", "devicectl", "device", "info", "apps", "--device", device,
+               "--bundle-id", bundle_id, "--timeout", "30", "--json-output", str(path)]
+    if capture(command, folder / "device.log"):
+        issues.append("Устройство: сведения недоступны, см. device.log")
+        return
+    apps = json.loads(path.read_text())["result"]["apps"]
+    matches = [app for app in apps if app.get("bundleIdentifier") == bundle_id]
+    if len(matches) != 1:
+        issues.append(f"Устройство: найдено приложений с ID {bundle_id}: {len(matches)}")
+        return
+    app = matches[0]
+    installed = (app.get("shortVersionString") or app.get("version"), app.get("bundleVersion"))
+    lines.append(f"Устройство: {bundle_id} версия={installed[0]} сборка={installed[1]}")
+    if not all(installed):
+        issues.append("Устройство: неполные данные о версии, см. installed.json")
+    elif installed != version:
+        issues.append("Устройство: версия или номер сборки отличаются от артефакта")
+
+
+def inspect_artifact(args, folder, lines):
+    app = args.app.resolve()
+    widget = app / "PlugIns/FinancePOCWidget.appex"
+    bundle_id = "com.sergeyluzhinpersonalteam.FinancePOC"
+    issues = []
+    lines.append(f"App: {app}")
+    version = inspect_product(app, bundle_id, args.key, folder, lines, issues)
+    if not widget.is_dir():
+        issues.append(f"Нет встроенного {widget.name}")
+    elif inspect_product(widget, bundle_id + ".Widget", args.widget_key, folder, lines, issues) != version:
+        issues.append("Версии приложения и виджета различаются")
+    if args.device:
+        inspect_installed(args.device, bundle_id, version, folder, lines, issues)
+    else:
+        lines.append("Устройство: NOT_RUN (не указан --device)")
+    lines.extend(issues)
+    return 2 if issues else 0
+
+
 def parse():
     parser = argparse.ArgumentParser(description="Сборка и проверка FinancePOC с кратким выводом")
     actions = parser.add_subparsers(dest="action", required=True)
@@ -150,6 +229,11 @@ def parse():
         else:
             action.set_defaults(device=False)
             action.add_argument("--only", action="append", default=[], metavar="SUITE[/METHOD]")
+    inspect = actions.add_parser("inspect", help="Проверка подписанного продукта для iPhone")
+    inspect.add_argument("app", type=Path)
+    inspect.add_argument("--device", metavar="UDID")
+    inspect.add_argument("--key", action="append", default=[])
+    inspect.add_argument("--widget-key", action="append", default=[])
     summary = actions.add_parser("summary")
     summary.add_argument("bundle", type=Path)
     for action in (actions.choices["test"], summary):
@@ -163,11 +247,13 @@ def main():
     lines = [f"Артефакты: {folder}"]
     start = time.monotonic()
     try:
-        if args.action == "summary":
+        if args.action == "inspect":
+            code = inspect_artifact(args, folder, lines)
+        elif args.action == "summary":
             code = report(args.bundle.resolve(), folder, args.require, lines)
         else:
             code = xcode(args, folder, lines)
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, plistlib.InvalidFileException) as error:
         lines.append(str(error)[:240])
         code = 2
     status = "FAIL" if code else "PASS"

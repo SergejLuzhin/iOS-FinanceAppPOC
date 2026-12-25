@@ -21,11 +21,14 @@ MENTION = re.compile(r"\b(?:этап(?:а|у|е|ом)?\s*[:№]?\s*|stage-)(\d{1
 def identify(db):
     rows = db.execute("""
         SELECT id, parent_id, agent, title FROM session_v2
-        WHERE directory=? AND agent IN (?,?,?,?,?) ORDER BY time_created
-    """, (str(ROOT), *ROLES))
+        WHERE directory=? ORDER BY time_created
+    """, (str(ROOT),))
     sessions = {sid: (parent, role, title or "") for sid, parent, role, title in rows}
     stages = {}
     for sid, (_, role, title) in sessions.items():
+        if role not in ROLES:
+            stages[sid] = set()
+            continue
         texts = [row[0] or "" for row in db.execute("""
             SELECT json_extract(data,'$.text') FROM session_message
             WHERE session_id=? AND type='user'
@@ -41,13 +44,31 @@ def identify(db):
         if not mentions and role != "stage-executor":
             mentions = {int(a or b) for text in texts for a, b in MENTION.findall(text)}
         stages[sid] = explicit or plans or mentions
-    for sid, (parent, _, _) in reversed(sessions.items()):
-        if parent in sessions and sessions[parent][1] == "stage-executor":
-            stages[parent].update(stages[sid])
-    for sid, (parent, _, _) in sessions.items():
-        if not stages[sid] and parent in stages:
-            stages[sid] = stages[parent].copy()
     return sessions, stages
+
+
+def trees(db, stage, branch):
+    sessions, stages = identify(db)
+    roots = {}
+    groups = defaultdict(dict)
+    evidence = defaultdict(set)
+    for sid, (_, role, _) in sessions.items():
+        root = sid
+        while sessions[root][0] in sessions:
+            root = sessions[root][0]
+        roots[sid] = root
+        evidence[root].update(stages[sid])
+    ambiguous = 0
+    for sid, root in roots.items():
+        if stage not in evidence[root]:
+            continue
+        if len(evidence[root]) != 1:
+            ambiguous += 1
+            continue
+        kind = "main" if sessions[root][1] == "stage-executor" else "related"
+        if not branch or kind == branch:
+            groups[kind, root][sid] = sessions[sid][1] or "?"
+    return groups, ambiguous
 
 
 def file_label(path):
@@ -73,9 +94,11 @@ def context(stats):
 
 def collect(db, selected, kimi_only=False):
     totals = defaultdict(Counter)
+    by_session = defaultdict(Counter)
     tools = Counter()
     files = defaultdict(Counter)
     peaks = []
+    misses = []
     compactions = []
     runs = []
     requests = Counter()
@@ -85,6 +108,8 @@ def collect(db, selected, kimi_only=False):
         included = set()
         active = False
         previous = None
+        completed = None
+        trigger = "старт"
         pending = None
         run = 0
         run_stats = None
@@ -95,13 +120,16 @@ def collect(db, selected, kimi_only=False):
         for mid, kind, stamp, raw in messages:
             if kind == "user":
                 run += 1
+                trigger = "поручение"
                 run_stats = None
                 continue
             message = json.loads(raw)
             if kind == "synthetic":
                 text = message.get("text", "")
+                trigger = "системное сообщение"
                 if (active or not kimi_only) and text.startswith("<background-result "):
                     source = "фон shell" if 'kind="shell"' in text[:100] else "фон агенты"
+                    trigger = source
                     tools[source] += len(text)
                 continue
             model = message.get("model") or {}
@@ -117,11 +145,19 @@ def collect(db, selected, kimi_only=False):
                     compactions.append(event)
                 if event["status"] == "completed":
                     pending = event
+                    trigger = "сжатие"
                 if not matches or not tokens:
                     continue
             else:
                 active = matches
                 if tokens:
+                    if (matches and previous is not None and step["input"] >= 50_000
+                            and step["read"] * 5 < context(step)):
+                        pause = max(0, stamp - completed) / 60_000
+                        misses.append((step["input"], stamp, sid[-6:], role, run, name, pause,
+                                       previous, trigger, pending is not None, step["read"] / context(step)))
+                    completed = (message.get("time") or {}).get("completed") or stamp
+                    trigger = "продолжение"
                     previous = context(step)
                     if pending is not None:
                         pending["after"] = step
@@ -143,6 +179,7 @@ def collect(db, selected, kimi_only=False):
                 stats["sessions"] += 1
                 models.add(key)
             stats.update(step)
+            by_session[sid].update(step)
             if kind == "compaction":
                 stats["compactions"] += 1
             else:
@@ -178,7 +215,7 @@ def collect(db, selected, kimi_only=False):
             numbers = set(re.findall(r"(?m)^(\d+): ", text))
             item["overlap"] += len(numbers & seen[path])
             seen[path].update(numbers)
-    return totals, tools, files, peaks, compactions, runs, requests
+    return totals, tools, files, peaks, compactions, runs, requests, by_session, misses
 
 
 def describe(stats):
@@ -212,20 +249,46 @@ def print_compactions(events, requests):
                   f"после вне кэша {after['input']:,}")
 
 
-def audit(db, stage, kimi_only=False):
-    sessions, stages = identify(db)
-    selected = {sid: sessions[sid][1] for sid, values in stages.items() if values == {stage}}
-    ambiguous = sum(stage in values and len(values) > 1 for values in stages.values())
+def print_trees(db, groups, by_session, kimi_only):
+    total = Counter()
+    for (kind, root), members in groups.items():
+        stats = Counter()
+        stored = Counter()
+        for sid in members:
+            stats.update(by_session[sid])
+            if not kimi_only:
+                row = db.execute("""
+                    SELECT tokens_input,tokens_cache_read,tokens_output,tokens_reasoning,tokens_cache_write
+                    FROM session_v2 WHERE id=?
+                """, (sid,)).fetchone()
+                stored.update(dict(zip(("input", "read", "output", "reasoning", "write"), row)))
+        print(f"{kind} · корень {members[root]} …{root[-6:]} · {len(members)} сес. по parent_id "
+              f"· сообщения: {describe(stats)}")
+        if not kimi_only:
+            total.update(stored)
+            summary = describe(stored)
+            stored.subtract(stats)
+            delta = ", ".join(f"{key} {value:+,}" for key, value in stored.items() if value)
+            if delta:
+                print(f"  Счётчики: {summary} · разница с сообщениями: {delta}")
+    if not kimi_only:
+        print(f"Счётчики деревьев: {describe(total)} · запись кэша: {total['write']:,}")
+
+
+def audit(db, stage, kimi_only=False, branch=None):
+    groups, ambiguous = trees(db, stage, branch)
+    selected = {sid: role for members in groups.values() for sid, role in members.items()}
     print(f"Этап {stage} · {'Kimi' if kimi_only else 'все модели'} · исключено спорных сессий этапа: {ambiguous}")
     if not selected:
         print("Нет однозначно связанных с этапом сессий в этом каталоге.")
         return 1
-    totals, tools, files, peaks, events, runs, requests = collect(db, selected, kimi_only)
+    totals, tools, files, peaks, events, runs, requests, by_session, misses = collect(db, selected, kimi_only)
+    print("Токены: вход вне кэша / чтение кэша (доля) / выход / рассуждения")
+    print_trees(db, groups, by_session, kimi_only)
     if not totals:
         print_compactions(events, requests)
         print("Нет сообщений со статистикой токенов.")
         return 1
-    print("Токены: вход вне кэша / чтение кэша (доля) / выход / рассуждения")
     overall = Counter()
     kimi = Counter()
     for (role, model), stats in sorted(totals.items(), key=lambda pair: -pair[1]["input"]):
@@ -234,7 +297,7 @@ def audit(db, stage, kimi_only=False):
             kimi.update(stats)
         extra = f", {stats['compactions']} сж." if stats["compactions"] else ""
         print(f"{role} {model} · {stats['sessions']} сес., {stats['steps']} шаг.{extra}: {describe(stats)}")
-    print(f"Всего: {describe(overall)} · запись кэша: {overall['write']:,}")
+    print(f"Всего по сообщениям: {describe(overall)} · запись кэша: {overall['write']:,}")
     if kimi and not kimi_only:
         print(f"Kimi: {describe(kimi)}")
     if runs:
@@ -242,6 +305,12 @@ def audit(db, stage, kimi_only=False):
         for sid, run, first, stats in runs:
             print(f"…{sid} №{run} ({stats['steps']} шаг.) · {first['input']:,} / {first['read']:,} · {describe(stats)}")
     print_compactions(events, requests)
+    print(f"Вероятные промахи (продолжения ≥50 тыс. вне кэша, чтение <20%): {len(misses)}, "
+          f"вход вне кэша {sum(item[0] for item in misses):,} · не оценка экономии")
+    for size, stamp, sid, role, run, model, pause, prior, trigger, compacted, ratio in sorted(misses, reverse=True)[:5]:
+        when = datetime.fromtimestamp(stamp / 1000)
+        print(f"{when:%d.%m %H:%M} {role} …{sid} №{run} {model} · {size:,}, кэш {ratio:.1%} · "
+              f"пауза {pause:.1f} мин, до {prior:,} · {trigger}, сжатие {'да' if compacted else 'нет'}")
     print("Текст результатов, символы:", " · ".join(f"{k} {v:,}" for k, v in tools.most_common(10)))
     print("Файлы: вызовы read / символы / повторно полученные строки внутри сессии")
     for path, stats in sorted(files.items(), key=lambda pair: -pair[1]["chars"])[:5]:
@@ -258,6 +327,7 @@ def main():
     parser = argparse.ArgumentParser(description="Аудит токенов OpenCode по этапу FinancePOC")
     parser.add_argument("stage", type=int, nargs="?", help="номер этапа, по умолчанию из state.md")
     parser.add_argument("--kimi", action="store_true", help="только провайдер kimi-code-plan-global")
+    parser.add_argument("--branch", choices=("main", "related"), help="только выбранная ветка")
     args = parser.parse_args()
     stage = args.stage
     if stage is None:
@@ -270,7 +340,7 @@ def main():
     db = sqlite3.connect(DATABASE.resolve().as_uri() + "?mode=ro", uri=True)
     try:
         db.execute("BEGIN")
-        return audit(db, stage, args.kimi)
+        return audit(db, stage, args.kimi, args.branch)
     finally:
         db.close()
 

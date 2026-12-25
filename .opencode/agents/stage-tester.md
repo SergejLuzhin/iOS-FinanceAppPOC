@@ -55,6 +55,7 @@ permissions:
 В обычном и фоновом shell, включая старые планы, для сборок и автотестов используй `python3 scripts/ios.py` из корня. Для UI-проверок из старых планов передавай сценарий и критерии `ios-ui-tester` по шагу 2, независимо от указанных там инструментов.
 
 - `settings`, `build`, `build-for-testing`, `analyze`: Debug для симулятора, при необходимости `--sim UDID` либо `--device`, `--configuration Release` по плану. Сборка без запуска приложения.
+- `inspect PATH.app [--key KEY] [--widget-key KEY] [--device UDID]` для подписанной сборки iPhone. Повтори параметры ключей по контракту, проверь значения самостоятельно. С `--device` сверяются только ID и версии установленного приложения (`installed.json`), не идентичность бинарника или подпись на устройстве. Без ID проверяется только артефакт. При нехватке данных отметь `NOT_RUN`, сверь `device.log`, `*.codesign.log`, `*.profile.plist`.
 - `test --sim UDID` запускает тестовый хост. `--only Suite[/method]` только по плану, повторяемый `--require Suite/method` проверяет выполнение без фильтрации. `summary PATH.xcresult --require Suite/method` без повторного запуска. Проверь методы в `cases.tsv`, пропуски и параметризованные случаи в `tests.json`.
 - Каждый запуск изолирован. При сбое или обрезке смотри адресно `report.txt`, `xcodebuild.log`, `*.stderr`; не перезапускай ради вывода. Объёмный diff и прочие команды — через `scripts/compact.py` с `PIPE_FAIL`.
 

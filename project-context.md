@@ -38,3 +38,11 @@ FinancePOC — прототип учёта личных финансов на Sw
 - `FinancePOCTests/` — Swift Testing. Примеры: `ExpenseStoreTests.swift` (баланс), `AppStateStoreLockTests.swift` (блокировки), `QuickExpenseRouterTests.swift` (открытие формы), `QuickExpenseAuthenticationTests.swift` (защита формы), `KeypadSaveFlowTests.swift` (сохранение из виджета), `MissedEventTests.swift` (тестовое событие), `BackgroundEventTests.swift` (BackgroundTasks: назначение и отправка запроса, флаг регистрации, фоновое выполнение и активация).
 - Проверки на симуляторе не заменяют обязательные испытания на iPhone. Для проверки сохранности данных перед обновлением сверяйся с `docs/SAFE_UPDATE.md`.
 - Граница проверок (решение владельца): агент автоматизирует доступные проверки и анализ — сборки, автотесты, UI симулятора, чтение диагностического журнала с устройства через `devicectl`, разбор копий; владелец выполняет только незаменимые точечные действия на физическом iPhone (назначение события, Home или смахивание карточки, открытие после срока, выбор папки экспорта). Не поручать владельцу анализ журнала, расчёты, перенос ID и непрерывное наблюдение.
+
+### Тестовая инфраструктура
+
+Примеры в `FinancePOCTests/` (Swift Testing, `@testable import FinancePOC`). Ищи символ в указанном файле: функции `private` доступны только в своей области видимости.
+
+- `AppStateStoreLockTests.swift`: `makeSnapshot` — фикстура состояния; `makeTemporaryDirectory` и `defer` в `busyLockBlocksSecondInstanceWithoutWriting` — изоляция и очистка, `#expect(throws:)` и проверка отсутствия записи при занятой блокировке.
+- `BackgroundEventTests.swift`: `makeBaseSnapshot` и `makePendingSnapshot` — исходное состояние и ожидающее событие. `makeEnvironment` создаёт `FileAppStateStore` и `FileDiagnosticLogStore` в разных каталогах, подставляет `BackgroundSpyStore` и замыкания `submit`, `cancel`, `publish`.
+- Там же: `BackgroundErrorBox` задаёт ошибку отправки, `BackgroundEffectRecorder` фиксирует порядок вызовов (`effectOrder`), состояние на диске при публикации (`publishOnDisk`) и глубину блокировки (`publishLockDepths`).
