@@ -49,7 +49,7 @@
 
 ### Резерв: DeviceHub
 
-`Booted` означает запущенное устройство. Отсутствие процесса `Simulator` или неудача жеста не доказывает отсутствия окна. Получи заголовки через `osascript -l JavaScript -e 'Application("System Events").processes.byName("DeviceHub").windows.name()'`.
+`Booted` подтверждает запуск устройства, но не видимость его окна. Проверь, что окно назначенного устройства в DeviceHub открыто и видно. Получи заголовки через `osascript -l JavaScript -e 'Application("System Events").processes.byName("DeviceHub").windows.name()'`.
 
 Сопоставь имя и версию iOS с назначенным UDID по свежему `xcrun simctl list devices booted`. Если несколько устройств имеют одинаковые имя и runtime или переднее окно чужое, не используй меню. Для **Controls → Home** подставь полный проверенный заголовок. Команда активирует DeviceHub и проверяет окно перед нажатием:
 
