@@ -23,10 +23,15 @@ def main():
         sys.exit("Сжатие пропущено: нет ID текущей сессии OpenCode.")
     path = f"/api/session/{sid}"
     session = api("get", path)
-    if (session["id"] != sid or session["agent"] != "stage-tester" or not session.get("parentID")
+    if (session["id"] != sid or session["agent"] not in ("stage-tester", "stage-test-writer")
+            or not session.get("parentID")
             or Path(session["location"]["directory"]).resolve() != ROOT):
-        sys.exit("Сжатие доступно только дочернему stage-tester этого проекта.")
-    payload = {"id": f"msg_finance_compact_{sid}", "delivery": "queue"}
+        sys.exit("Сжатие доступно только дочерним stage-tester и stage-test-writer этого проекта.")
+    messages = api("get", path + "/message?type=user&order=desc&limit=1")
+    if not messages or messages[0]["type"] != "user":
+        sys.exit("Сжатие пропущено: не найдено текущее поручение.")
+    assignment = messages[0]["id"]
+    payload = {"id": f"msg_finance_compact_{sid}_{assignment}", "delivery": "queue"}
     request = api("post", path + "/compact", payload)
     if request["sessionID"] != sid or request["type"] != "compaction" or request["delivery"] != "queue":
         sys.exit("Сжатие: ответ сервера не подтверждает постановку в очередь.")

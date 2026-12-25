@@ -162,10 +162,10 @@ def collect(db, selected, kimi_only=False):
             name = part["name"]
             text = "".join(item.get("text", "") for item in state.get("content", []))
             tools[name] += len(text)
-            if role == "stage-tester" and name == "shell":
+            if role in ("stage-tester", "stage-test-writer") and name == "shell":
                 command = state.get("input", {}).get("command", "")
                 if re.fullmatch(r"\s*python3\s+scripts/compact_tester\.py\s*", command):
-                    requests["принято" if "Сжатие: запрос принят" in text else "не подтверждено"] += 1
+                    requests[role, "принято" if "Сжатие: запрос принят" in text else "не подтверждено"] += 1
             if name != "read" or not text:
                 continue
             path = state.get("input", {}).get("path")
@@ -189,8 +189,10 @@ def describe(stats):
 
 
 def print_compactions(events, requests):
-    print(f"Сжатия: записей {len(events)} · запросы stage-tester: принято {requests['принято']}, "
-          f"не подтверждено {requests['не подтверждено']}")
+    print(f"Сжатия: записей {len(events)}")
+    for role in ("stage-tester", "stage-test-writer"):
+        print(f"Запросы {role}: принято {requests[role, 'принято']}, "
+              f"не подтверждено {requests[role, 'не подтверждено']}")
     for event in events:
         when = datetime.fromtimestamp(event["stamp"] / 1000)
         stats = event["stats"]
