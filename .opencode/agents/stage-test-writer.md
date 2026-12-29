@@ -1,7 +1,7 @@
 ---
 description: Пишет тесты FinancePOCTests по зафиксированному контракту одного этапа
 mode: subagent
-model: kimi-code-plan-global/k3.2-flash#high
+model: openai/gpt-6.1-terra#low
 permissions:
   - action: subagent
     resource: "*"

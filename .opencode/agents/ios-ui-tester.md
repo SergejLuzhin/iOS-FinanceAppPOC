@@ -1,7 +1,7 @@
 ---
 description: "Тестирует переданную задачу в симуляторе iPhone средствами UI-автоматизации: функционал и отображение интерфейса; исходники не меняет"
 mode: subagent
-model: home-server/qwen4-35b-a3b-ud-q4_k_m#low
+model: home-server/Qwen4-35B-A3B-UD-Q4_K_XL#low
 permissions:
   - action: skill
     resource: device-interaction
